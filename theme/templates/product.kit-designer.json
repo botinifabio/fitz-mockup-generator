@@ -1,0 +1,27 @@
+{
+  "sections": {
+    "designer": {
+      "type": "fitz-kit-designer",
+      "settings": {
+        "eyebrow": "Fitz Teamwear",
+        "heading": "Design your team kit",
+        "intro": "<p>Build your kit in 3D, add your club logo and sponsors, then order for the whole squad.</p>",
+        "upload_note": "Upload your team logo, sponsors and any other artwork. PNG or SVG with a transparent background looks best. Left and right are as worn.",
+        "production_note": "Our team checks every design and emails you a proof to approve before anything is printed.",
+        "cta": "Add team kit to cart",
+        "proof_title": "FITZ custom kit · design proof",
+        "min_players": 1,
+        "allow_long": true,
+        "allow_shorts": true,
+        "shorts_default": true,
+        "default_primary": "#0E1B4D",
+        "default_secondary": "#FFD100",
+        "default_trim": "#FFFFFF",
+        "accent_color": "#FFD100",
+        "accent_text_color": "#111214",
+        "stage_color": "#16181C"
+      }
+    }
+  },
+  "order": ["designer"]
+}
