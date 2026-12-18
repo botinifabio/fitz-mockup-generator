@@ -25,6 +25,7 @@
   class="fkd"
   data-fitz-kit-designer
   data-three-url="{{ 'three.module.min.js' | asset_url }}"
+  data-model-url="{% if section.settings.model_url != blank %}{{ section.settings.model_url }}{% else %}{{ 'fitz-kit-model.bin' | file_url }}{% endif %}"
   id="FitzKitDesigner-{{ section.id }}"
 >
   {%- if kit_product == blank -%}
@@ -44,9 +45,7 @@
         },
         "moneyFormat": {{ shop.money_format | json }},
         "minPlayers": {{ section.settings.min_players | json }},
-        "allowLong": {{ section.settings.allow_long | json }},
-        "allowShorts": {{ section.settings.allow_shorts | json }},
-        "shortsDefault": {{ section.settings.shorts_default | json }},
+        "kitDefault": {{ section.settings.kit_default | json }},
         "defaults": {
           "primary": {{ section.settings.default_primary | json }},
           "secondary": {{ section.settings.default_secondary | json }},
@@ -110,9 +109,8 @@
     { "type": "text", "id": "proof_title", "label": "Title on the design proof image", "default": "FITZ custom kit · design proof" },
     { "type": "header", "content": "Options" },
     { "type": "range", "id": "min_players", "label": "Minimum kits per order", "min": 1, "max": 30, "step": 1, "default": 1 },
-    { "type": "checkbox", "id": "allow_long", "label": "Offer long sleeves", "default": true },
-    { "type": "checkbox", "id": "allow_shorts", "label": "Offer matching shorts", "default": true },
-    { "type": "checkbox", "id": "shorts_default", "label": "Start with shorts included", "default": true },
+    { "type": "select", "id": "kit_default", "label": "Kit shown first", "options": [{ "value": "jersey", "label": "Jersey only" }, { "value": "shorts", "label": "Jersey + shorts" }, { "value": "full", "label": "Full kit with socks" }], "default": "full" },
+    { "type": "text", "id": "model_url", "label": "3D model URL", "info": "Leave empty to use fitz-kit-model.bin from Settings > Files." },
     { "type": "header", "content": "Starting design" },
     { "type": "color", "id": "default_primary", "label": "Main colour", "default": "#0E1B4D" },
     { "type": "color", "id": "default_secondary", "label": "Pattern colour", "default": "#FFD100" },

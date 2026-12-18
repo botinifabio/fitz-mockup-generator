@@ -56,20 +56,21 @@ const TONALS = [
   { id: 'dots', label: 'Halftone' },
 ];
 
-// Graphic placement zones. Distances in metres on an adult-size garment.
+// Graphic placement zones, in centimetres on the adult kit model.
 // across: + is towards the wearer's left. down: distance below the neckline.
 const ZONES = {
-  'chest-left': { label: 'Left chest', piece: 'torso', side: 'front', across: 0.095, down: 0.15, size: 0.085, max: 0.11 },
-  'chest-right': { label: 'Right chest', piece: 'torso', side: 'front', across: -0.095, down: 0.15, size: 0.085, max: 0.11 },
-  'chest-centre': { label: 'Centre chest', piece: 'torso', side: 'front', across: 0, down: 0.14, size: 0.085, max: 0.11 },
-  'front-main': { label: 'Front sponsor', piece: 'torso', side: 'front', across: 0, down: 0.28, size: 0.24, max: 0.3 },
-  'front-lower': { label: 'Lower front', piece: 'torso', side: 'front', across: 0, down: 0.43, size: 0.16, max: 0.26 },
-  'back-neck': { label: 'Back of neck', piece: 'torso', side: 'back', across: 0, down: 0.055, size: 0.1, max: 0.16 },
-  'back-lower': { label: 'Lower back', piece: 'torso', side: 'back', across: 0, down: 0.5, size: 0.22, max: 0.3 },
-  'sleeve-left': { label: 'Left sleeve', piece: 'sleeve', side: 1, along: 0.085, size: 0.075, max: 0.1 },
-  'sleeve-right': { label: 'Right sleeve', piece: 'sleeve', side: -1, along: 0.085, size: 0.075, max: 0.1 },
-  'shorts-left': { label: 'Shorts, left leg', piece: 'leg', side: 1, along: 0.12, size: 0.07, max: 0.1 },
-  'shorts-right': { label: 'Shorts, right leg', piece: 'leg', side: -1, along: 0.12, size: 0.07, max: 0.1 },
+  'chest-left': { label: 'Left chest', piece: 'front', across: 9.5, down: 15, size: 8.5, max: 11 },
+  'chest-right': { label: 'Right chest', piece: 'front', across: -9.5, down: 15, size: 8.5, max: 11 },
+  'chest-centre': { label: 'Centre chest', piece: 'front', across: 0, down: 13, size: 8.5, max: 11 },
+  'front-main': { label: 'Front sponsor', piece: 'front', across: 0, down: 26, size: 24, max: 30 },
+  'front-lower': { label: 'Lower front', piece: 'front', across: 0, down: 40, size: 16, max: 26 },
+  'back-neck': { label: 'Back of neck', piece: 'back', across: 0, down: 4.5, size: 9, max: 14 },
+  'back-lower': { label: 'Lower back', piece: 'back', across: 0, down: 47, size: 20, max: 28 },
+  'sleeve-left': { label: 'Left sleeve', piece: 'sleeve', side: 1, size: 7, max: 10 },
+  'sleeve-right': { label: 'Right sleeve', piece: 'sleeve', side: -1, size: 7, max: 10 },
+  'shorts-left': { label: 'Shorts, left leg', piece: 'shorts', side: 1, size: 7, max: 10 },
+  'shorts-right': { label: 'Shorts, right leg', piece: 'shorts', side: -1, size: 7, max: 10 },
+  'socks': { label: 'Socks (both)', piece: 'socks', size: 5, max: 8 },
 };
 
 const SIZES = {
@@ -78,342 +79,11 @@ const SIZES = {
   kids: ['6', '8', '10', '12', '14'],
 };
 const FIT_LABEL = { men: 'Men', women: 'Women', kids: 'Kids' };
-const SLEEVE_LABEL = { short: 'Short sleeve', long: 'Long sleeve' };
-const NECK_LABEL = { crew: 'Crew neck', vneck: 'V-neck', polo: 'Polo collar' };
 
-const FITS = {
-  men: { waist: 1, chest: 1, hip: 1, length: 1 },
-  women: { waist: 0.86, chest: 0.95, hip: 0.99, length: 0.97 },
-  kids: { waist: 0.98, chest: 0.97, hip: 0.97, length: 0.95 },
-};
+const KIT_LABEL = { jersey: 'Jersey only', shorts: 'Jersey + shorts', full: 'Full kit with socks' };
+const KIT_VARIANT = { jersey: 'Jersey', shorts: 'Jersey + Shorts', full: 'Full kit' };
 
-const STORAGE_KEY = 'fitz-kit-designer:v1';
-
-/* ------------------------------------------------------------------ */
-/* Geometry                                                            */
-/* ------------------------------------------------------------------ */
-
-function interpKeys(keys, t) {
-  for (let k = 0; k < keys.length - 1; k++) {
-    const a = keys[k];
-    const b = keys[k + 1];
-    if (t <= b[0] || k === keys.length - 2) {
-      const s = ease(clamp((t - a[0]) / (b[0] - a[0]), 0, 1));
-      return a.slice(1).map((x, i) => lerp(x, b[i + 1], s));
-    }
-  }
-  return keys[keys.length - 1].slice(1);
-}
-
-function superPoint(theta, w, d, n) {
-  const c = Math.cos(theta);
-  const s = Math.sin(theta);
-  const e = 2 / n;
-  return [-w * Math.sign(c) * Math.pow(Math.abs(c), e), d * Math.sign(s) * Math.pow(Math.abs(s), e)];
-}
-
-// A closed super-ellipse ring resampled at equal arc length.
-// u = 0 is the wearer's right side (x < 0), 0.25 the front, 0.75 the back.
-function ringArc(w, d, n, U) {
-  const N = 360;
-  const pts = [];
-  const cum = [0];
-  for (let k = 0; k <= N; k++) {
-    pts.push(superPoint((k / N) * TAU, w, d, n));
-    if (k > 0) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
-  }
-  const P = cum[N];
-  const out = [];
-  let k = 0;
-  for (let i = 0; i <= U; i++) {
-    const target = (i / U) * P;
-    while (k < N - 1 && cum[k + 1] < target) k++;
-    const t = (target - cum[k]) / (cum[k + 1] - cum[k] || 1);
-    out.push([lerp(pts[k][0], pts[k + 1][0], t), lerp(pts[k][1], pts[k + 1][1], t)]);
-  }
-  return { pts: out, P };
-}
-
-function torsoProfile(v, fit) {
-  const F = FITS[fit];
-  const BODY = 0.8;
-  const yS = 0.56 * F.length;
-  const wTop = 0.292 * F.chest;
-  if (v <= BODY) {
-    const t = v / BODY;
-    const [w, d] = interpKeys(
-      [
-        [0, 0.262 * F.hip, 0.15],
-        [0.38, 0.25 * F.waist, 0.145],
-        [0.74, 0.288 * F.chest, 0.168],
-        [1, wTop, 0.16],
-      ],
-      t
-    );
-    return { w, d, y: t * yS, z: 0, n: 2.7 };
-  }
-  const s = (v - BODY) / (1 - BODY);
-  const e = Math.pow(s, 1.15);
-  return {
-    w: lerp(wTop, 0.09, e),
-    d: lerp(0.16, 0.084, e),
-    y: yS + 0.112 * (1 - Math.pow(1 - s, 2)),
-    z: 0.014 * s,
-    n: lerp(2.7, 2.1, s),
-  };
-}
-
-function rowsToGeometry(rows, flipV) {
-  const V = rows.length - 1;
-  const U = rows[0].length - 1;
-  const pos = [];
-  const uv = [];
-  const idx = [];
-  for (let j = 0; j <= V; j++) {
-    for (let i = 0; i <= U; i++) {
-      const p = rows[j][i];
-      pos.push(p.x, p.y, p.z);
-      uv.push(i / U, flipV ? 1 - j / V : j / V);
-    }
-  }
-  for (let j = 0; j < V; j++) {
-    for (let i = 0; i < U; i++) {
-      const a = j * (U + 1) + i;
-      const b = a + 1;
-      const c = a + U + 1;
-      const d = c + 1;
-      idx.push(a, c, b, b, c, d);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return { g, U, V };
-}
-
-// Average the normals across the closed seam and make sure normals point
-// away from `inside` (a function returning the axis point for row j).
-function finishTube({ g, U, V }, inside) {
-  const n = g.attributes.normal;
-  const p = g.attributes.position;
-  for (let j = 0; j <= V; j++) {
-    const a = j * (U + 1);
-    const b = a + U;
-    const x = n.getX(a) + n.getX(b);
-    const y = n.getY(a) + n.getY(b);
-    const z = n.getZ(a) + n.getZ(b);
-    const l = Math.hypot(x, y, z) || 1;
-    n.setXYZ(a, x / l, y / l, z / l);
-    n.setXYZ(b, x / l, y / l, z / l);
-  }
-  const j = Math.floor(V / 2);
-  const k = j * (U + 1) + Math.floor(U / 4);
-  const c = inside(j);
-  const out = (p.getX(k) - c.x) * n.getX(k) + (p.getY(k) - c.y) * n.getY(k) + (p.getZ(k) - c.z) * n.getZ(k);
-  if (out < 0) {
-    const idx = g.index.array;
-    for (let i = 0; i < idx.length; i += 3) {
-      const t = idx[i + 1];
-      idx[i + 1] = idx[i + 2];
-      idx[i + 2] = t;
-    }
-    g.index.needsUpdate = true;
-    g.computeVertexNormals();
-    for (let r = 0; r <= V; r++) {
-      const a = r * (U + 1);
-      const b = a + U;
-      const x = n.getX(a) + n.getX(b);
-      const y = n.getY(a) + n.getY(b);
-      const z = n.getZ(a) + n.getZ(b);
-      const l = Math.hypot(x, y, z) || 1;
-      n.setXYZ(a, x / l, y / l, z / l);
-      n.setXYZ(b, x / l, y / l, z / l);
-    }
-  }
-  n.needsUpdate = true;
-  return g;
-}
-
-function buildTorso(fit) {
-  const U = 160;
-  const V = 80;
-  const rows = [];
-  const perims = [];
-  const centres = [];
-  for (let j = 0; j <= V; j++) {
-    const pr = torsoProfile(j / V, fit);
-    const { pts, P } = ringArc(pr.w, pr.d, pr.n, U);
-    rows.push(pts.map(([x, z]) => new THREE.Vector3(x, pr.y, z + pr.z)));
-    perims.push(P);
-    centres.push(new THREE.Vector3(0, pr.y, pr.z));
-  }
-  const meridian = (col) => {
-    const out = [0];
-    for (let j = 1; j <= V; j++) out.push(out[j - 1] + rows[j][col].distanceTo(rows[j - 1][col]));
-    return out;
-  };
-  const geo = finishTube(rowsToGeometry(rows, false), (j) => centres[j]);
-  const sample = (u, v) => {
-    const fi = clamp(u, 0, 1) * U;
-    const fj = clamp(v, 0, 1) * V;
-    const i0 = Math.min(Math.floor(fi), U - 1);
-    const j0 = Math.min(Math.floor(fj), V - 1);
-    const ti = fi - i0;
-    const tj = fj - j0;
-    const a = rows[j0][i0].clone().lerp(rows[j0][i0 + 1], ti);
-    const b = rows[j0 + 1][i0].clone().lerp(rows[j0 + 1][i0 + 1], ti);
-    return a.lerp(b, tj);
-  };
-  return { geo, rows, U, V, perims, merFront: meridian(U / 4), merBack: meridian((3 * U) / 4), sample };
-}
-
-function buildSleeve(side, long, fit) {
-  const F = FITS[fit];
-  const U = 56;
-  const V = long ? 44 : 22;
-  const a = ((long ? 66 : 52) * Math.PI) / 180;
-  const S = new THREE.Vector3(side * 0.252 * F.chest, 0.476 * F.length, 0);
-  const d = new THREE.Vector3(side * Math.cos(a), -Math.sin(a), 0);
-  const n1 = new THREE.Vector3(0, 0, -1);
-  const n2 = new THREE.Vector3().crossVectors(d, n1);
-  const inside = 0.08;
-  const L = long ? 0.58 * F.length : 0.25;
-  const rows = [];
-  const perims = [];
-  const centres = [];
-  for (let j = 0; j <= V; j++) {
-    const t = j / V;
-    const s = -inside + t * (inside + L);
-    const r = long ? lerp(0.106, 0.047, ease(clamp(s / L, 0, 1))) : lerp(0.106, 0.084, clamp(s / L, 0, 1));
-    const c = S.clone().addScaledVector(d, s);
-    centres.push(c);
-    perims.push(TAU * r * 0.96);
-    const row = [];
-    for (let i = 0; i <= U; i++) {
-      const f = (i / U) * TAU;
-      row.push(c.clone().addScaledVector(n1, r * 0.92 * Math.cos(f)).addScaledVector(n2, r * Math.sin(f)));
-    }
-    rows.push(row);
-  }
-  const geo = finishTube(rowsToGeometry(rows, true), (j) => centres[j]);
-  return { geo, rows, perims, inside, total: inside + L, outerU: side > 0 ? 0.25 : 0.75, side };
-}
-
-function buildShorts(fit) {
-  const F = FITS[fit];
-  const U = 96;
-  const V = 14;
-  const rows = [];
-  const centres = [];
-  for (let j = 0; j <= V; j++) {
-    const v = j / V;
-    const y = lerp(0.02, -0.2, v);
-    const { pts } = ringArc(lerp(0.244, 0.272, v) * F.hip, lerp(0.138, 0.168, v), 2.4, U);
-    rows.push(pts.map(([x, z]) => new THREE.Vector3(x, y, z)));
-    centres.push(new THREE.Vector3(0, y, 0));
-  }
-  const top = finishTube(rowsToGeometry(rows, true), (j) => centres[j]);
-  const legs = {};
-  for (const side of [1, -1]) {
-    const LU = 64;
-    const LV = 18;
-    const ct = new THREE.Vector3(side * 0.128 * F.hip, -0.1, 0);
-    const cb = new THREE.Vector3(side * 0.162 * F.hip, -0.43 * F.length, 0.012);
-    const lrows = [];
-    const lc = [];
-    const perims = [];
-    for (let j = 0; j <= LV; j++) {
-      const t = j / LV;
-      const c = ct.clone().lerp(cb, t);
-      const rx = lerp(0.128, 0.134, t) * F.hip;
-      const rz = lerp(0.156, 0.148, t);
-      lc.push(c);
-      perims.push(Math.PI * (3 * (rx + rz) - Math.sqrt((3 * rx + rz) * (rx + 3 * rz))));
-      const row = [];
-      for (let i = 0; i <= LU; i++) {
-        const f = (i / LU) * TAU;
-        row.push(new THREE.Vector3(c.x + side * rx * Math.cos(f), c.y, c.z - side * rz * Math.sin(f)));
-      }
-      lrows.push(row);
-    }
-    const geo = finishTube(rowsToGeometry(lrows, true), (j) => lc[j]);
-    legs[side] = { geo, rows: lrows, perims, total: ct.distanceTo(cb), frontU: side > 0 ? 0.75 : 0.25 };
-  }
-  return { top, legs };
-}
-
-function tubeAlong(points, radius, closed) {
-  const curve = new THREE.CatmullRomCurve3(points, closed, 'centripetal');
-  return new THREE.TubeGeometry(curve, Math.max(64, points.length * 2), radius, 10, closed);
-}
-
-function necklinePath(torso, neck) {
-  const top = torso.rows[torso.V];
-  if (neck !== 'vneck') return top.slice(0, -1).map((p) => p.clone());
-  const vw = 0.12;
-  const vBottom = vOfDown(torso, 'front', 0.13);
-  const pts = [];
-  const steps = 18;
-  // around the back from the right edge of the V to the left edge
-  for (let i = 0; i <= 120; i++) {
-    let u = 0.25 + vw + (i / 120) * (1 - 2 * vw);
-    if (u > 1) u -= 1;
-    pts.push(torso.sample(u, 1));
-  }
-  for (let k = 1; k < steps; k++) {
-    const t = k / steps;
-    pts.push(torso.sample(lerp(0.25 - vw, 0.25, t), lerp(1, vBottom, t)));
-  }
-  pts.push(torso.sample(0.25, vBottom));
-  for (let k = 1; k < steps; k++) {
-    const t = k / steps;
-    pts.push(torso.sample(lerp(0.25, 0.25 + vw, t), lerp(vBottom, 1, t)));
-  }
-  return pts;
-}
-
-function buildPoloCollar(torso) {
-  const top = torso.rows[torso.V];
-  const U = torso.U;
-  const gap = 0.022;
-  const rows = [[], [], []];
-  const N = 120;
-  for (let k = 0; k <= N; k++) {
-    let u = 0.25 + gap + (k / N) * (1 - 2 * gap);
-    if (u > 1) u -= 1;
-    const p = torso.sample(u, 1);
-    const o = new THREE.Vector3(p.x, 0, p.z - 0.014).normalize();
-    rows[0].push(p.clone().addScaledVector(o, -0.004));
-    rows[1].push(p.clone().add(new THREE.Vector3(0, 0.03, 0)).addScaledVector(o, 0.008));
-    rows[2].push(p.clone().add(new THREE.Vector3(0, -0.012, 0)).addScaledVector(o, 0.058));
-  }
-  void top;
-  void U;
-  const { g } = rowsToGeometry(rows, false);
-  g.computeVertexNormals();
-  return g;
-}
-
-function vOfDown(torso, side, metres) {
-  const mer = side === 'back' ? torso.merBack : torso.merFront;
-  const tot = mer[torso.V];
-  const target = clamp(tot - metres, 0, tot);
-  let j = 0;
-  while (j < torso.V - 1 && mer[j + 1] < target) j++;
-  const f = (target - mer[j]) / (mer[j + 1] - mer[j] || 1);
-  return clamp((j + f) / torso.V, 0, 1);
-}
-
-function vOfUp(torso, metres) {
-  const mer = torso.merFront;
-  const target = clamp(metres, 0, mer[torso.V]);
-  let j = 0;
-  while (j < torso.V - 1 && mer[j + 1] < target) j++;
-  const f = (target - mer[j]) / (mer[j + 1] - mer[j] || 1);
-  return clamp((j + f) / torso.V, 0, 1);
-}
+const STORAGE_KEY = 'fitz-kit-designer:v2';
 
 /* ------------------------------------------------------------------ */
 /* Texture painting                                                    */
@@ -475,387 +145,507 @@ function textCanvas(str, fontId, fill, outline, px = 220) {
   return c;
 }
 
-class Painter {
-  constructor(hiRes) {
-    const tw = hiRes ? 3072 : 2048;
-    this.c = {
-      torso: makeCanvas(tw, tw / 2),
-      sleeve1: makeCanvas(1024, 512),
-      sleeve_1: makeCanvas(1024, 512),
-      shortsTop: makeCanvas(1024, 256),
-      leg1: makeCanvas(1024, 512),
-      leg_1: makeCanvas(1024, 512),
+
+/* ------------------------------------------------------------------ */
+/* Kit model: loads the garment mesh (jersey, shorts, socks)           */
+/* ------------------------------------------------------------------ */
+
+// Model units are centimetres, Y up, the front of the kit faces +Z.
+// Every triangle belongs to a UV island (a garment pattern piece) whose
+// part name says what it is: front, back, sleeveL, sleeveR, collar, cuff,
+// hem, shortsFL/FR/BL/BR, waistband, shortsHem, sockL, sockR, sockCuff.
+// "L" means the wearer's left, which is +X.
+
+const ATLAS = 2048;
+const SHORTS_PARTS = new Set(['shortsFL', 'shortsFR', 'shortsBL', 'shortsBR', 'waistband', 'shortsHem']);
+const SOCK_PARTS = new Set(['sockL', 'sockR', 'sockCuff']);
+
+async function loadKitData(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('Could not load the 3D model (' + res.status + ')');
+  const buf = await res.arrayBuffer();
+  const magic = new TextDecoder().decode(new Uint8Array(buf, 0, 4));
+  if (magic !== 'FKD1') throw new Error('Unknown 3D model format');
+  const n = new DataView(buf).getUint32(4, true);
+  const hdr = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)));
+  const base = 8 + n;
+  const meshes = hdr.meshes.map((m) => {
+    const vc = m.vertexCount;
+    const q = new Uint16Array(buf, base + m.pos, vc * 3);
+    const pos = new Float32Array(vc * 3);
+    for (let i = 0; i < vc; i++) {
+      for (let k = 0; k < 3; k++) pos[i * 3 + k] = m.min[k] + (q[i * 3 + k] / 65535) * (m.max[k] - m.min[k]);
+    }
+    const qu = new Uint16Array(buf, base + m.uv, vc * 2);
+    const uv = new Float32Array(vc * 2);
+    for (let i = 0; i < vc * 2; i++) uv[i] = qu[i] / 65535;
+    const qn = new Int8Array(buf, base + m.normal, vc * 3);
+    const normal = new Float32Array(vc * 3);
+    for (let i = 0; i < vc * 3; i++) normal[i] = qn[i] / 127;
+    const island = new Uint8Array(buf, base + m.island, vc).slice();
+    const index =
+      m.indexType === 'u16' ? new Uint16Array(buf, base + m.index, m.indexCount).slice() : new Uint32Array(buf, base + m.index, m.indexCount).slice();
+    return { name: m.name, pos, uv, normal, island, index };
+  });
+  return { meshes, islands: hdr.islands };
+}
+
+class Kit {
+  constructor(data) {
+    this.islands = data.islands.map((d, id) => ({ ...d, id }));
+    this.meshes = data.meshes.map((m, mi) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(m.normal, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2));
+      geo.setIndex(new THREE.BufferAttribute(m.index, 1));
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+      const canvas = makeCanvas(ATLAS, ATLAS);
+      return { ...m, mi, geo, canvas, ctx: canvas.getContext('2d') };
+    });
+    // Ray-casting copies (never transformed) and per-island clip paths.
+    this.rayMeshes = this.meshes.map((m) => new THREE.Mesh(m.geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })));
+    for (const isl of this.islands) {
+      isl.minX = Infinity;
+      isl.minY = Infinity;
+      isl.maxX = -Infinity;
+      isl.maxY = -Infinity;
+      isl.paths = [new Path2D(), new Path2D()];
+      isl.areas = [0, 0];
+    }
+    for (const m of this.meshes) {
+      const { index, uv, island } = m;
+      for (let t = 0; t < index.length; t += 3) {
+        const a = index[t];
+        const b = index[t + 1];
+        const c = index[t + 2];
+        const isl = this.islands[island[a]];
+        const ax = uv[a * 2] * ATLAS;
+        const ay = (1 - uv[a * 2 + 1]) * ATLAS;
+        const bx = uv[b * 2] * ATLAS;
+        const by = (1 - uv[b * 2 + 1]) * ATLAS;
+        const cx = uv[c * 2] * ATLAS;
+        const cy = (1 - uv[c * 2 + 1]) * ATLAS;
+        const s = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+        const k = s > 0 ? 0 : 1;
+        const p = isl.paths[k];
+        p.moveTo(ax, ay);
+        p.lineTo(bx, by);
+        p.lineTo(cx, cy);
+        p.closePath();
+        isl.areas[k] += Math.abs(s);
+        isl.minX = Math.min(isl.minX, ax, bx, cx);
+        isl.minY = Math.min(isl.minY, ay, by, cy);
+        isl.maxX = Math.max(isl.maxX, ax, bx, cx);
+        isl.maxY = Math.max(isl.maxY, ay, by, cy);
+      }
+    }
+    // The garment has an inner and an outer shell that share UVs with
+    // opposite winding; one winding covers the whole piece.
+    for (const isl of this.islands) isl.path = isl.areas[0] >= isl.areas[1] ? isl.paths[0] : isl.paths[1];
+    this.raycaster = new THREE.Raycaster();
+    this.cache = new Map();
+    this.measure();
+  }
+
+  // Cast a ray at the model and return a local print frame at the hit:
+  // canvas origin plus canvas-pixel vectors per centimetre to the right
+  // and up, as seen by someone looking at that spot of the garment.
+  frame(origin, dir, wantParts) {
+    const key = origin.join(',') + '|' + dir.join(',') + '|' + (wantParts ? [...wantParts].join(',') : '');
+    if (this.cache.has(key)) return this.cache.get(key);
+    const rc = this.raycaster;
+    rc.set(new THREE.Vector3(...origin), new THREE.Vector3(...dir).normalize());
+    let found = null;
+    for (const rm of this.rayMeshes) {
+      for (const hit of rc.intersectObject(rm, false)) {
+        const mi = this.rayMeshes.indexOf(rm);
+        const m = this.meshes[mi];
+        const isl = this.islands[m.island[hit.face.a]];
+        if (wantParts && !wantParts.has(isl.part)) continue;
+        if (!found || hit.distance < found.hit.distance) found = { hit, m, isl };
+        break;
+      }
+    }
+    const out = found ? this.frameFromHit(found.m, found.hit, found.isl, dir) : null;
+    this.cache.set(key, out);
+    return out;
+  }
+
+  frameFromHit(m, hit, isl, dir) {
+    const { a, b, c } = hit.face;
+    const P = (i) => new THREE.Vector3(m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]);
+    const T = (i) => new THREE.Vector2(m.uv[i * 2] * ATLAS, (1 - m.uv[i * 2 + 1]) * ATLAS);
+    const pa = P(a);
+    const e1 = P(b).sub(pa);
+    const e2 = P(c).sub(pa);
+    const ta = T(a);
+    const d1 = T(b).sub(ta);
+    const d2 = T(c).sub(ta);
+    const n = new THREE.Vector3().crossVectors(e1, e2).normalize();
+    if (n.dot(new THREE.Vector3(...dir)) > 0) n.negate();
+    const g11 = e1.dot(e1);
+    const g12 = e1.dot(e2);
+    const g22 = e2.dot(e2);
+    const det = g11 * g22 - g12 * g12 || 1e-9;
+    const map = (w) => {
+      const r1 = w.dot(e1);
+      const r2 = w.dot(e2);
+      const s = (g22 * r1 - g12 * r2) / det;
+      const t = (g11 * r2 - g12 * r1) / det;
+      return new THREE.Vector2(d1.x * s + d2.x * t, d1.y * s + d2.y * t);
+    };
+    const Y = new THREE.Vector3(0, 1, 0);
+    let up = Y.clone().addScaledVector(n, -n.dot(Y));
+    if (up.lengthSq() < 1e-6) up = new THREE.Vector3(0, 0, -1);
+    up.normalize();
+    const right = new THREE.Vector3().crossVectors(up, n).normalize();
+    const uv = hit.uv;
+    return {
+      mesh: m,
+      island: isl,
+      point: hit.point.clone(),
+      normal: n,
+      rightW: right,
+      upW: up,
+      O: new THREE.Vector2(uv.x * ATLAS, (1 - uv.y) * ATLAS),
+      R: map(right),
+      U: map(up),
     };
   }
 
-  paint(st, model, images) {
-    this.st = st;
-    this.model = model;
-    this.images = images;
-    this.paintTorso();
-    for (const side of [1, -1]) this.paintSleeve(side);
-    if (st.shorts) {
-      this.paintShortsTop();
-      for (const side of [1, -1]) this.paintLeg(side);
+  // Landmarks used to place graphics, in centimetres.
+  measure() {
+    const front = new Set(['front']);
+    const back = new Set(['back']);
+    const scan = (z, dir, parts) => {
+      for (let y = 160; y > 100; y -= 0.25) if (this.frame([0, y, z], dir, parts)) return y;
+      return 140;
+    };
+    this.neckFront = scan(80, [0, 0, -1], front);
+    this.neckBack = scan(-80, [0, 0, 1], back);
+    this.cache.clear();
+    const hemIsl = this.islands.filter((i) => i.part === 'hem');
+    this.hemY = hemIsl.length ? Math.max(...hemIsl.map((i) => i.centroid[1])) : 93;
+    const sl = this.islands.find((i) => i.part === 'sleeveL');
+    const sr = this.islands.find((i) => i.part === 'sleeveR');
+    this.sleeve = { 1: sl ? sl.centroid : [23, 140, -7], [-1]: sr ? sr.centroid : [-23, 140, -7] };
+    const sock = this.islands.find((i) => i.part === 'sockL');
+    this.sockTop = sock ? sock.ymax : 50;
+  }
+
+  // Island frame for drawing patterns in world X/Y centimetres.
+  islandFrame(isl) {
+    if (isl._frame !== undefined) return isl._frame;
+    const c = isl.centroid;
+    const parts = new Set([isl.part]);
+    const tries = [
+      [[c[0], c[1], 90], [0, 0, -1]],
+      [[c[0], c[1], -90], [0, 0, 1]],
+      [[90, c[1], c[2]], [-1, 0, 0]],
+      [[-90, c[1], c[2]], [1, 0, 0]],
+    ];
+    let best = null;
+    for (const [o, d] of tries) {
+      const f = this.frame(o, d, parts);
+      if (f && f.island.id === isl.id) {
+        const score = Math.abs(f.normal.dot(new THREE.Vector3(...d)));
+        if (!best || score > best.score) best = { f, score };
+      }
     }
+    isl._frame = best ? best.f : null;
+    return isl._frame;
+  }
+}
+
+// Canvas transform that maps world (X, Y) centimetres onto an island,
+// using the island frame. sx is +1 when the frame's right points to +X.
+function worldTransform(ctx, f) {
+  const sx = f.rightW.x >= 0 ? 1 : -1;
+  const x0 = f.point.x;
+  const y0 = f.point.y;
+  const a = f.R.x * sx;
+  const b = f.R.y * sx;
+  const c = f.U.x;
+  const d = f.U.y;
+  ctx.setTransform(a, b, c, d, f.O.x - a * x0 - c * y0, f.O.y - b * x0 - d * y0);
+}
+
+// Draw an image centred on a frame, wM x hM centimetres, upright.
+function drawDecal(ctx, f, img, wM, hM) {
+  ctx.setTransform(f.R.x, f.R.y, -f.U.x, -f.U.y, f.O.x, f.O.y);
+  ctx.drawImage(img, -wM / 2, -hM / 2, wM, hM);
+}
+
+/* ------------------------------------------------------------------ */
+/* Texture painting                                                    */
+/* ------------------------------------------------------------------ */
+
+class Painter {
+  constructor(kit) {
+    this.kit = kit;
   }
 
-  /* --- torso helpers --- */
-  tVals() {
-    const T = this.model.torso;
-    const cv = this.c.torso;
-    return { T, W: cv.width, H: cv.height, ctx: cv.getContext('2d') };
-  }
-
-  perimAt(v) {
-    const T = this.model.torso;
-    const j = clamp(v * T.V, 0, T.V);
-    const j0 = Math.min(Math.floor(j), T.V - 1);
-    return lerp(T.perims[j0], T.perims[j0 + 1], j - j0);
-  }
-
-  dsdv(side, v) {
-    const T = this.model.torso;
-    const mer = side === 'back' ? T.merBack : T.merFront;
-    const j = clamp(Math.floor(v * T.V), 0, T.V - 1);
-    return Math.max((mer[j + 1] - mer[j]) * T.V, 1e-4);
-  }
-
-  // Physical (across, down) on the front or back -> canvas pixels.
-  toTorsoPx(side, across, down) {
-    const { T, W, H } = this.tVals();
-    const v = vOfDown(T, side, down);
-    const P = this.perimAt(v);
-    const u = side === 'back' ? 0.75 - across / P : 0.25 + across / P;
-    return [u * W, (1 - v) * H];
-  }
-
-  placeTorso(src, side, across, down, wM, hM, rot = 0) {
-    const { T, W, H, ctx } = this.tVals();
-    const v = vOfDown(T, side, down);
-    const P = this.perimAt(v);
-    const u = side === 'back' ? 0.75 - across / P : 0.25 + across / P;
-    const pw = (wM / P) * W;
-    const ph = (hM / this.dsdv(side, v)) * H;
-    ctx.save();
-    ctx.translate(u * W, (1 - v) * H);
-    if (rot) ctx.rotate(rot);
-    ctx.drawImage(src, -pw / 2, -ph / 2, pw, ph);
-    ctx.restore();
-  }
-
-  polyTorso(side, pts, fill) {
-    const { ctx } = this.tVals();
-    ctx.beginPath();
-    pts.forEach(([a, d], i) => {
-      const [x, y] = this.toTorsoPx(side, a, d);
-      if (i) ctx.lineTo(x, y);
-      else ctx.moveTo(x, y);
-    });
-    ctx.closePath();
-    ctx.fillStyle = fill;
-    ctx.fill();
-  }
-
-  bandTorso(side, a0, d0, a1, d1, thick, fill) {
-    const dx = a1 - a0;
-    const dy = d1 - d0;
-    const l = Math.hypot(dx, dy);
-    const nx = (-dy / l) * (thick / 2);
-    const ny = (dx / l) * (thick / 2);
-    const pts = [];
-    const N = 24;
-    for (let i = 0; i <= N; i++) pts.push([lerp(a0, a1, i / N) + nx, lerp(d0, d1, i / N) + ny]);
-    for (let i = N; i >= 0; i--) pts.push([lerp(a0, a1, i / N) - nx, lerp(d0, d1, i / N) - ny]);
-    this.polyTorso(side, pts, fill);
-  }
-
-  paintTorso() {
-    const st = this.st;
-    const col = st.colors;
-    const { T, W, H, ctx } = this.tVals();
-    ctx.save();
-    ctx.fillStyle = col.primary;
-    ctx.fillRect(0, 0, W, H);
-    const chestV = vOfDown(T, 'front', 0.25);
-    const Pc = this.perimAt(chestV);
-    const pxPerM = W / Pc;
-    ctx.fillStyle = col.secondary;
-
-    switch (st.pattern) {
-      case 'stripes': {
-        const sw = 0.07 * pxPerM;
-        const c0 = 0.25 * W;
-        for (let x = c0 - sw / 2 - Math.ceil(c0 / (2 * sw)) * 2 * sw; x < W; x += 2 * sw) ctx.fillRect(x, 0, sw, H);
-        break;
+  // Where each zone sits on the garment: a ray to cast and the parts it may hit.
+  zoneFrame(zoneId, dx = 0, dy = 0) {
+    const k = this.kit;
+    const z = ZONES[zoneId];
+    if (!z) return [];
+    const F = (o, d, parts) => k.frame(o.map((v) => Math.round(v * 10) / 10), d, new Set(parts));
+    switch (z.piece) {
+      case 'front':
+        return [F([z.across + dx, k.neckFront - z.down + dy, 90], [0, 0, -1], ['front'])];
+      case 'back':
+        return [F([z.across - dx, k.neckBack - z.down + dy, -90], [0, 0, 1], ['back'])];
+      case 'sleeve': {
+        const c = k.sleeve[z.side];
+        return [F([z.side * 90, c[1] + 1 + dy, c[2] - z.side * dx], [-z.side, 0, 0], [z.side > 0 ? 'sleeveL' : 'sleeveR'])];
       }
-      case 'pinstripe': {
-        const gap = 0.032 * pxPerM;
-        const lw = Math.max(2, 0.004 * pxPerM);
-        for (let x = (0.25 * W) % gap; x < W; x += gap) ctx.fillRect(x - lw / 2, 0, lw, H);
-        break;
-      }
-      case 'hoops': {
-        const hh = 0.075;
-        const tot = T.merFront[T.V];
-        for (let m = 0.035; m < tot; m += 2 * hh) {
-          const y1 = (1 - vOfUp(T, m)) * H;
-          const y2 = (1 - vOfUp(T, m + hh)) * H;
-          ctx.fillRect(0, y2, W, y1 - y2);
-        }
-        break;
-      }
-      case 'halves':
-        ctx.fillRect(0, 0, W * 0.25, H);
-        ctx.fillRect(W * 0.75, 0, W * 0.25, H);
-        break;
-      case 'sash':
-        this.bandTorso('front', -0.2, 0.0, 0.26, 0.72, 0.13, col.secondary);
-        this.bandTorso('back', 0.2, 0.0, -0.26, 0.72, 0.13, col.secondary);
-        break;
-      case 'chevron':
-        this.polyTorso('front', [[-0.32, 0.1], [0, 0.3], [0.32, 0.1], [0.32, 0.18], [0, 0.38], [-0.32, 0.18]], col.secondary);
-        break;
-      case 'sides': {
-        const hw = 0.06 * pxPerM;
-        ctx.fillRect(0, 0, hw, H);
-        ctx.fillRect(W - hw, 0, hw, H);
-        ctx.fillRect(W / 2 - hw, 0, hw * 2, H);
-        ctx.fillStyle = col.accent;
-        const lw = Math.max(2, 0.006 * pxPerM);
-        for (const x of [hw, W - hw, W / 2 - hw, W / 2 + hw]) ctx.fillRect(x - lw / 2, 0, lw, H);
-        break;
-      }
-      case 'shoulders': {
-        const yF = this.toTorsoPx('front', 0, 0.15)[1];
-        ctx.fillRect(0, 0, W, yF);
-        ctx.fillStyle = col.accent;
-        ctx.fillRect(0, yF - Math.max(3, 0.006 * pxPerM), W, Math.max(3, 0.006 * pxPerM));
-        break;
-      }
-      case 'fade': {
-        const g = ctx.createLinearGradient(0, H, 0, H * 0.3);
-        g.addColorStop(0, col.secondary);
-        g.addColorStop(1, col.secondary + '00');
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, W, H);
-        break;
-      }
+      case 'shorts':
+        return [F([z.side * 9 + dx, 72 + dy, 90], [0, 0, -1], [z.side > 0 ? 'shortsFL' : 'shortsFR'])];
+      case 'socks':
+        return [1, -1].map((s) => F([s * 11.5 + dx * s, k.sockTop - 14 + dy, 90], [0, 0, -1], [s > 0 ? 'sockL' : 'sockR']));
       default:
-        break;
+        return [];
     }
-
-    this.paintTonal(ctx, W, H, pxPerM, col.primary);
-
-    if (st.neck === 'vneck') {
-      const vw = 0.12;
-      const vB = vOfDown(T, 'front', 0.13);
-      ctx.beginPath();
-      ctx.moveTo((0.25 - vw) * W, 0);
-      ctx.lineTo(0.25 * W, (1 - vB) * H);
-      ctx.lineTo((0.25 + vw) * W, 0);
-      ctx.closePath();
-      ctx.fillStyle = shade(col.accent, -0.12);
-      ctx.fill();
-    }
-    if (st.neck === 'polo') {
-      const pw = 0.034;
-      this.polyTorso('front', [[-pw / 2, 0], [pw / 2, 0], [pw / 2, 0.13], [-pw / 2, 0.13]], shade(col.primary, luminance(col.primary) > 0.5 ? -0.08 : 0.1));
-      ctx.strokeStyle = col.accent;
-      ctx.lineWidth = Math.max(2, 0.003 * pxPerM);
-      const [x0, y0] = this.toTorsoPx('front', -pw / 2, 0);
-      const [x1, y1] = this.toTorsoPx('front', pw / 2, 0.13);
-      ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
-      ctx.fillStyle = col.accent;
-      for (const d of [0.045, 0.095]) {
-        const [bx, by] = this.toTorsoPx('front', 0, d);
-        ctx.beginPath();
-        ctx.ellipse(bx, by, 0.006 * pxPerM, 0.006 * pxPerM * 0.8, 0, 0, TAU);
-        ctx.fill();
-      }
-    }
-
-    // Graphics
-    for (const layer of st.layers) {
-      const z = ZONES[layer.zone];
-      const img = this.images.get(layer.id);
-      if (!z || z.piece !== 'torso' || !img) continue;
-      const [wM, hM] = layerSize(layer, img);
-      this.placeTorso(img, z.side, z.across + layer.dx / 100, z.down + layer.dy / 100, wM, hM);
-    }
-
-    // Names and numbers
-    const tx = st.text;
-    const player = st.preview;
-    if (tx.backName && player.name) {
-      const c = textCanvas(player.name.toUpperCase(), tx.font, col.text, tx.outline ? col.textOutline : null);
-      const hM = 0.058;
-      const wM = Math.min((hM * c.width) / c.height, 0.3);
-      this.placeTorso(c, 'back', 0, 0.12, wM, hM);
-    }
-    if (tx.backNumber && player.number !== '') {
-      const c = textCanvas(String(player.number), tx.font, col.text, tx.outline ? col.textOutline : null);
-      const hM = 0.22;
-      const wM = Math.min((hM * c.width) / c.height, 0.34);
-      this.placeTorso(c, 'back', 0, 0.31, wM, hM);
-    }
-    if (tx.frontNumber !== 'none' && player.number !== '') {
-      const c = textCanvas(String(player.number), tx.font, col.text, tx.outline ? col.textOutline : null);
-      const hM = 0.085;
-      const wM = (hM * c.width) / c.height;
-      const across = tx.frontNumber === 'centre' ? 0 : -0.095;
-      this.placeTorso(c, 'front', across, 0.16, wM, hM);
-    }
-    ctx.restore();
   }
 
-  paintTonal(ctx, W, H, pxPerM, base) {
+  baseColour(part, col, st) {
+    switch (part) {
+      case 'front':
+      case 'back':
+      case 'hem':
+        return col.primary;
+      case 'sleeveL':
+      case 'sleeveR':
+        return col.sleeve;
+      case 'collar':
+      case 'cuff':
+        return col.accent;
+      case 'waistband':
+        return shade(col.shorts, luminance(col.shorts) > 0.5 ? -0.1 : 0.1);
+      case 'shortsHem':
+        return col.accent;
+      case 'sockCuff':
+        return st.sockStripes ? col.accent : col.socks;
+      case 'sockL':
+      case 'sockR':
+        return col.socks;
+      default:
+        return col.shorts;
+    }
+  }
+
+  paint(st, images) {
+    const k = this.kit;
+    const col = st.colors;
+    this.st = st;
+    this.images = images;
+    // decals grouped by island
+    const decals = new Map();
+    const addDecal = (f, src, wM, hM) => {
+      if (!f || !src) return;
+      if (!decals.has(f.island.id)) decals.set(f.island.id, []);
+      decals.get(f.island.id).push({ f, src, wM, hM });
+    };
+    for (const layer of st.layers) {
+      const img = images.get(layer.id);
+      const z = ZONES[layer.zone];
+      if (!img || !z) continue;
+      if ((z.piece === 'shorts' && st.kit === 'jersey') || (z.piece === 'socks' && st.kit !== 'full')) continue;
+      const [wM, hM] = layerSize(layer, img);
+      for (const f of this.zoneFrame(layer.zone, layer.dx, layer.dy)) addDecal(f, img, wM, hM);
+    }
+    const tx = st.text;
+    const p = st.preview;
+    const outline = tx.outline ? col.textOutline : null;
+    if (tx.backName && p.name) {
+      const c = textCanvas(p.name.toUpperCase(), tx.font, col.text, outline);
+      const hM = 6;
+      addDecal(k.frame([0, k.neckBack - 11, -90], [0, 0, 1], new Set(['back'])), c, Math.min((hM * c.width) / c.height, 30), hM);
+    }
+    if (tx.backNumber && p.number !== '') {
+      const c = textCanvas(String(p.number), tx.font, col.text, outline);
+      const hM = 22;
+      addDecal(k.frame([0, k.neckBack - 30, -90], [0, 0, 1], new Set(['back'])), c, Math.min((hM * c.width) / c.height, 32), hM);
+    }
+    if (tx.frontNumber !== 'none' && p.number !== '') {
+      const c = textCanvas(String(p.number), tx.font, col.text, outline);
+      const hM = 8.5;
+      const x = tx.frontNumber === 'centre' ? 0 : -9.5;
+      addDecal(k.frame([x, k.neckFront - 16, 90], [0, 0, -1], new Set(['front'])), c, (hM * c.width) / c.height, hM);
+    }
+    if (tx.shortsNumber && st.kit !== 'jersey' && p.number !== '') {
+      const c = textCanvas(String(p.number), tx.font, col.text, outline);
+      const hM = 7;
+      addDecal(k.frame([10, 71, 90], [0, 0, -1], new Set(['shortsFL'])), c, (hM * c.width) / c.height, hM);
+    }
+
+    for (const m of k.meshes) {
+      const ctx = m.ctx;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = col.primary;
+      ctx.fillRect(0, 0, ATLAS, ATLAS);
+      const isls = k.islands.filter((i) => i.mesh === m.mi);
+      // bleed: fill each piece's box first so filtering never shows seams
+      for (const isl of isls) {
+        ctx.fillStyle = this.baseColour(isl.part, col, st);
+        ctx.fillRect(isl.minX - 6, isl.minY - 6, isl.maxX - isl.minX + 12, isl.maxY - isl.minY + 12);
+      }
+      for (const isl of isls) {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clip(isl.path);
+        ctx.fillStyle = this.baseColour(isl.part, col, st);
+        ctx.fillRect(isl.minX - 2, isl.minY - 2, isl.maxX - isl.minX + 4, isl.maxY - isl.minY + 4);
+        const f = k.islandFrame(isl);
+        if (f) {
+          ctx.save();
+          worldTransform(ctx, f);
+          this.paintPiece(ctx, isl, col, st);
+          ctx.restore();
+        }
+        for (const d of decals.get(isl.id) || []) {
+          ctx.save();
+          drawDecal(ctx, d.f, d.src, d.wM, d.hM);
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+    }
+  }
+
+  // Patterns, drawn in world centimetres (X across, Y up).
+  paintPiece(ctx, isl, col, st) {
+    const k = this.kit;
+    const part = isl.part;
+    const body = part === 'front' || part === 'back';
+    const front = part === 'front';
+    const top = front ? k.neckFront : k.neckBack;
+    const hem = k.hemY - 2;
+    const R = (x0, y0, x1, y1) => ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+    const poly = (pts, fill) => {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+    };
+    if (body) {
+      ctx.fillStyle = col.secondary;
+      switch (st.pattern) {
+        case 'stripes':
+          for (let x = -3.5 - 14 * 4; x < 60; x += 14) R(x, hem - 5, x + 7, 170);
+          break;
+        case 'pinstripe':
+          for (let x = -60; x <= 60; x += 3.2) R(x - 0.2, hem - 5, x + 0.2, 170);
+          break;
+        case 'hoops':
+          for (let y = hem + 3; y < 170; y += 15) R(-60, y, 60, y + 7.5);
+          break;
+        case 'halves':
+          R(-60, hem - 5, 0, 170);
+          break;
+        case 'sash':
+          if (front) poly([[-26, 162], [-12, 162], [30, hem - 6], [16, hem - 6]], col.secondary);
+          else poly([[26, 162], [12, 162], [-30, hem - 6], [-16, hem - 6]], col.secondary);
+          break;
+        case 'chevron':
+          if (front) poly([[-40, top - 8], [0, top - 26], [40, top - 8], [40, top - 15], [0, top - 33], [-40, top - 15]], col.secondary);
+          break;
+        case 'sides':
+          R(-60, hem - 5, -13, 170);
+          R(13, hem - 5, 60, 170);
+          ctx.fillStyle = col.accent;
+          R(-13.6, hem - 5, -13, 170);
+          R(13, hem - 5, 13.6, 170);
+          break;
+        case 'shoulders':
+          R(-60, top - 12, 60, 170);
+          ctx.fillStyle = col.accent;
+          R(-60, top - 12.7, 60, top - 12);
+          break;
+        case 'fade': {
+          const g = ctx.createLinearGradient(0, hem, 0, hem + 45);
+          g.addColorStop(0, col.secondary);
+          g.addColorStop(1, col.secondary + '00');
+          ctx.fillStyle = g;
+          R(-60, hem - 5, 60, 170);
+          break;
+        }
+        default:
+          break;
+      }
+      this.paintTonal(ctx, col.primary, hem);
+    }
+    if ((part === 'sleeveL' || part === 'sleeveR') && st.pattern === 'shoulders') {
+      ctx.fillStyle = col.secondary;
+      R(-80, 120, 80, 170);
+    }
+    if ((part === 'sleeveL' || part === 'sleeveR') && st.pattern === 'hoops') {
+      ctx.fillStyle = col.secondary;
+      for (let y = k.hemY + 1 + 15 * 2; y < 170; y += 15) R(-80, y, 80, y + 7.5);
+    }
+    if (part.startsWith('shorts') && part !== 'shortsHem') {
+      // side stripe down the outer seam
+      ctx.fillStyle = col.accent;
+      R(16.2, 40, 30, 110);
+      R(-30, 40, -16.2, 110);
+    }
+    if ((part === 'sockL' || part === 'sockR') && st.sockStripes) {
+      ctx.fillStyle = col.accent;
+      const t = k.sockTop;
+      R(-40, t - 6, 40, t - 4.2);
+      R(-40, t - 9.2, 40, t - 7.4);
+    }
+  }
+
+  paintTonal(ctx, base, hem) {
     const kind = this.st.tonal;
     if (kind === 'none') return;
     ctx.save();
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = luminance(base) > 0.55 ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.07)';
-    ctx.fillStyle = ctx.strokeStyle;
+    const ink = luminance(base) > 0.55 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)';
+    ctx.strokeStyle = ink;
+    ctx.fillStyle = ink;
     if (kind === 'hex') {
-      const r = 0.03 * pxPerM;
-      ctx.lineWidth = Math.max(2, 0.004 * pxPerM);
-      const h = Math.sqrt(3) * r;
-      for (let y = 0, row = 0; y < H + h; y += h / 2, row++) {
-        for (let x = row % 2 ? 1.5 * r : 0; x < W + 3 * r; x += 3 * r) {
+      const r = 2.6;
+      const hh = Math.sqrt(3) * r;
+      ctx.lineWidth = 0.35;
+      for (let y = hem - 5, row = 0; y < 170; y += hh / 2, row++) {
+        for (let x = -60 + (row % 2 ? 1.5 * r : 0); x < 60; x += 3 * r) {
           ctx.beginPath();
-          for (let k = 0; k < 6; k++) {
-            const a = (k / 6) * TAU;
-            ctx.lineTo(x + r * Math.cos(a), y + r * Math.sin(a));
-          }
+          for (let q = 0; q < 6; q++) ctx.lineTo(x + r * Math.cos((q / 6) * TAU), y + r * Math.sin((q / 6) * TAU));
           ctx.closePath();
           ctx.stroke();
         }
       }
     } else if (kind === 'speed') {
-      const gap = 0.02 * pxPerM;
-      ctx.lineWidth = Math.max(2, 0.006 * pxPerM);
-      for (let x = -H; x < W; x += gap) {
+      ctx.lineWidth = 0.5;
+      for (let x = -140; x < 60; x += 1.8) {
         ctx.beginPath();
-        ctx.moveTo(x, H);
-        ctx.lineTo(x + H * 0.6, 0);
+        ctx.moveTo(x, hem - 5);
+        ctx.lineTo(x + 80, 170);
         ctx.stroke();
       }
     } else if (kind === 'dots') {
-      const gap = 0.018 * pxPerM;
-      for (let y = 0; y < H; y += gap) {
-        const r = gap * 0.42 * (y / H);
-        if (r < 0.6) continue;
-        for (let x = 0; x < W; x += gap) {
+      const gap = 1.6;
+      for (let y = hem - 5; y < hem + 50; y += gap) {
+        const r = gap * 0.45 * (1 - (y - hem) / 50);
+        if (r < 0.08) continue;
+        for (let x = -60; x < 60; x += gap) {
           ctx.beginPath();
-          ctx.arc(x + ((y / gap) % 2) * gap * 0.5, y, r, 0, TAU);
+          ctx.arc(x + ((Math.round(y / gap) % 2) * gap) / 2, y, r, 0, TAU);
           ctx.fill();
         }
       }
     }
     ctx.restore();
   }
-
-  paintSleeve(side) {
-    const st = this.st;
-    const col = st.colors;
-    const S = this.model.sleeves[side];
-    const cv = this.c['sleeve' + (side > 0 ? '1' : '_1')];
-    const ctx = cv.getContext('2d');
-    const W = cv.width;
-    const H = cv.height;
-    ctx.fillStyle = col.sleeve;
-    ctx.fillRect(0, 0, W, H);
-    const tOf = (m) => (S.inside + m) / S.total;
-    const pAt = (t) => {
-      const j = clamp(t * (S.perims.length - 1), 0, S.perims.length - 1);
-      return S.perims[Math.round(j)];
-    };
-    if (st.pattern === 'hoops' || st.pattern === 'shoulders') {
-      // carry the secondary colour onto the sleeves for these patterns
-      ctx.fillStyle = col.secondary;
-      if (st.pattern === 'shoulders') ctx.fillRect(0, 0, W, tOf(0.06) * H);
-    }
-    // cuff band
-    ctx.fillStyle = col.accent;
-    const cuff = 0.016 / S.total;
-    ctx.fillRect(0, (1 - cuff * 2.6) * H, W, cuff * H);
-    for (const layer of st.layers) {
-      const z = ZONES[layer.zone];
-      const img = this.images.get(layer.id);
-      if (!z || z.piece !== 'sleeve' || z.side !== side || !img) continue;
-      const [wM, hM] = layerSize(layer, img);
-      const t = tOf(z.along + layer.dy / 100);
-      const P = pAt(t);
-      // u runs against the viewer's left-right on the sleeve, so mirror the artwork
-      const u = S.outerU - layer.dx / 100 / P;
-      const pw = (wM / P) * W;
-      const ph = (hM / S.total) * H;
-      ctx.save();
-      ctx.translate(u * W, t * H);
-      ctx.scale(-1, 1);
-      ctx.drawImage(img, -pw / 2, -ph / 2, pw, ph);
-      ctx.restore();
-    }
-  }
-
-  paintShortsTop() {
-    const col = this.st.colors;
-    const cv = this.c.shortsTop;
-    const ctx = cv.getContext('2d');
-    ctx.fillStyle = col.shorts;
-    ctx.fillRect(0, 0, cv.width, cv.height);
-    // waistband
-    ctx.fillStyle = shade(col.shorts, luminance(col.shorts) > 0.5 ? -0.12 : 0.12);
-    ctx.fillRect(0, 0, cv.width, cv.height * 0.12);
-    // side stripes at u = 0 and 0.5
-    ctx.fillStyle = col.accent;
-    const sw = cv.width * 0.012;
-    ctx.fillRect(0, 0, sw, cv.height);
-    ctx.fillRect(cv.width - sw, 0, sw, cv.height);
-    ctx.fillRect(cv.width / 2 - sw, 0, sw * 2, cv.height);
-  }
-
-  paintLeg(side) {
-    const st = this.st;
-    const col = st.colors;
-    const Lg = this.model.shorts.legs[side];
-    const cv = this.c['leg' + (side > 0 ? '1' : '_1')];
-    const ctx = cv.getContext('2d');
-    const W = cv.width;
-    const H = cv.height;
-    ctx.fillStyle = col.shorts;
-    ctx.fillRect(0, 0, W, H);
-    const P = Lg.perims[Math.floor(Lg.perims.length / 2)];
-    const sw = (0.024 / P) * W;
-    ctx.fillStyle = col.accent;
-    ctx.fillRect(0, 0, sw / 2, H);
-    ctx.fillRect(W - sw / 2, 0, sw / 2, H);
-    ctx.fillRect(0, H * 0.94, W, H * 0.025);
-    const place = (img, along, across, wM, hM) => {
-      const t = clamp(along / Lg.total, 0, 1);
-      const u = Lg.frontU + across / P;
-      const pw = (wM / P) * W;
-      const ph = (hM / Lg.total) * H;
-      ctx.drawImage(img, u * W - pw / 2, t * H - ph / 2, pw, ph);
-    };
-    for (const layer of st.layers) {
-      const z = ZONES[layer.zone];
-      const img = this.images.get(layer.id);
-      if (!z || z.piece !== 'leg' || z.side !== side || !img) continue;
-      const [wM, hM] = layerSize(layer, img);
-      place(img, z.along + layer.dy / 100, layer.dx / 100, wM, hM);
-    }
-    const tx = st.text;
-    if (tx.shortsNumber && side === 1 && st.preview.number !== '') {
-      const c = textCanvas(String(st.preview.number), tx.font, col.text, tx.outline ? col.textOutline : null);
-      const hM = 0.075;
-      place(c, 0.21, 0.02, (hM * c.width) / c.height, hM);
-    }
-  }
 }
 
 function layerSize(layer, img) {
-  const s = layer.size / 100;
+  const s = layer.size;
   const w = img.width || img.naturalWidth || 1;
   const h = img.height || img.naturalHeight || 1;
   const ar = w / h;
@@ -867,19 +657,20 @@ function fabricNormalMap() {
   const c = makeCanvas(N, N);
   const ctx = c.getContext('2d');
   const img = ctx.createImageData(N, N);
+  // knitted mesh: rows of small raised loops
   const hgt = (x, y) => {
     const cell = 8;
-    const fx = ((x % cell) + cell) % cell - cell / 2;
-    const fy = ((y % cell) + cell) % cell - cell / 2;
-    const r = Math.hypot(fx, fy);
-    return r < 2.6 ? -Math.cos((r / 2.6) * (Math.PI / 2)) : 0;
+    const fx = ((((x + (Math.floor(y / cell) % 2) * 4) % cell) + cell) % cell) - cell / 2;
+    const fy = (((y % cell) + cell) % cell) - cell / 2;
+    const r = Math.hypot(fx * 0.85, fy);
+    return r < 3.2 ? Math.cos((r / 3.2) * (Math.PI / 2)) : 0;
   };
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
       const dx = hgt(x + 1, y) - hgt(x - 1, y);
       const dy = hgt(x, y + 1) - hgt(x, y - 1);
-      const nx = -dx * 0.9;
-      const ny = -dy * 0.9;
+      const nx = -dx * 0.8;
+      const ny = -dy * 0.8;
       const l = Math.hypot(nx, ny, 1);
       const k = (y * N + x) * 4;
       img.data[k] = ((nx / l) * 0.5 + 0.5) * 255;
@@ -896,12 +687,33 @@ function shadowTexture() {
   const c = makeCanvas(256, 256);
   const ctx = c.getContext('2d');
   const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
-  g.addColorStop(0, 'rgba(0,0,0,0.42)');
+  g.addColorStop(0, 'rgba(0,0,0,0.45)');
   g.addColorStop(0.6, 'rgba(0,0,0,0.12)');
   g.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 256);
   return c;
+}
+
+// A soft studio environment for reflections, built from a few glowing panels.
+function studioEnvironment(renderer) {
+  const pm = new THREE.PMREMGenerator(renderer);
+  const sc = new THREE.Scene();
+  const room = new THREE.Mesh(new THREE.BoxGeometry(12, 8, 12), new THREE.MeshBasicMaterial({ color: 0x5c6068, side: THREE.BackSide }));
+  sc.add(room);
+  const panel = (w, h, pos, rot, i) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(i, i, i), side: THREE.DoubleSide }));
+    m.position.set(...pos);
+    m.rotation.set(...rot);
+    sc.add(m);
+  };
+  panel(6, 3, [0, 3.9, 0], [Math.PI / 2, 0, 0], 3.2);
+  panel(3, 4, [4, 1, 4], [0, -Math.PI / 4, 0], 4.5);
+  panel(3, 4, [-5, 0.5, 2], [0, Math.PI / 3, 0], 2);
+  panel(4, 3, [0, 1, -5.9], [0, 0, 0], 2.6);
+  const tex = pm.fromScene(sc, 0.04).texture;
+  pm.dispose();
+  return tex;
 }
 
 /* ------------------------------------------------------------------ */
@@ -915,35 +727,34 @@ class Viewer {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NeutralToneMapping || THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1;
     host.appendChild(renderer.domElement);
     this.renderer = renderer;
 
     const scene = new THREE.Scene();
     this.scene = scene;
-    this.camera = new THREE.PerspectiveCamera(28, 1, 0.05, 20);
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x5a5f6a, 1.5));
-    const key = new THREE.DirectionalLight(0xffffff, 2.1);
-    key.position.set(1.4, 2.2, 2.6);
+    scene.environment = studioEnvironment(renderer);
+    scene.environmentIntensity = 0.75;
+    this.camera = new THREE.PerspectiveCamera(26, 1, 0.05, 30);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3d44, 0.8));
+    const key = new THREE.DirectionalLight(0xffffff, 1.9);
+    key.position.set(1.6, 2.4, 2.8);
     scene.add(key);
-    const fill = new THREE.DirectionalLight(0xdfe8ff, 0.7);
-    fill.position.set(-2.2, 0.6, 1.4);
+    const fill = new THREE.DirectionalLight(0xe3ebff, 0.5);
+    fill.position.set(-2.4, 0.8, 1.2);
     scene.add(fill);
-    const rim = new THREE.DirectionalLight(0xffffff, 1.3);
-    rim.position.set(-0.6, 1.6, -2.6);
+    const rim = new THREE.DirectionalLight(0xffffff, 1.4);
+    rim.position.set(-1, 1.8, -2.8);
     scene.add(rim);
-    const back = new THREE.DirectionalLight(0xffffff, 0.8);
-    back.position.set(1.2, 0.8, -2.2);
-    scene.add(back);
 
     this.pivot = new THREE.Group();
     scene.add(this.pivot);
     this.rotY = 0;
-    this.rotX = 0.05;
+    this.rotX = 0.04;
     this.targetY = null;
     this.velY = 0;
     this.zoom = 1;
-    this.center = new THREE.Vector3(0, 0.2, 0);
+    this.center = new THREE.Vector3(0, 1, 0);
     this.size = 1.2;
 
     const sh = new THREE.Mesh(
@@ -961,25 +772,37 @@ class Viewer {
   }
 
   setModel(group) {
-    if (this.model) this.pivot.remove(this.model);
-    this.model = group;
-    this.pivot.add(group);
-    const box = new THREE.Box3().setFromObject(group);
+    if (this.model !== group) {
+      if (this.model) this.pivot.remove(this.model);
+      this.model = group;
+      this.pivot.add(group);
+    }
+    this.refit();
+  }
+
+  refit() {
+    const group = this.model;
+    group.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    group.traverse((o) => {
+      if (o.isMesh && o.visible) box.expandByObject(o);
+    });
+    if (box.isEmpty()) return;
     box.getCenter(this.center);
     const sz = new THREE.Vector3();
     box.getSize(sz);
-    this.size = Math.max(sz.y, sz.x * 0.8);
-    this.shadow.position.set(0, box.min.y - 0.02, 0);
-    this.shadow.scale.set(sz.x * 1.5, sz.z * 3.2, 1);
+    this.size = Math.max(sz.y, sz.x * 0.9);
+    this.shadow.position.set(this.center.x, box.min.y - 0.01, this.center.z);
+    this.shadow.scale.set(sz.x * 1.4, sz.z * 3, 1);
     this.frame();
     this.request();
   }
 
   frame() {
     const cam = this.camera;
-    const dist = ((this.size / 2) / Math.tan((cam.fov * Math.PI) / 360)) * 1.28 / this.zoom;
+    const dist = ((this.size / 2) / Math.tan((cam.fov * Math.PI) / 360)) * 1.3 / this.zoom;
     const portrait = cam.aspect < 0.85 ? 1 / Math.max(cam.aspect / 0.85, 0.55) : 1;
-    cam.position.set(0, this.center.y + 0.08, Math.min(dist * portrait, 9));
+    cam.position.set(0, this.center.y + this.size * 0.04, Math.min(dist * portrait, 20));
     cam.lookAt(0, this.center.y, 0);
     this.pivot.position.set(-this.center.x, 0, -this.center.z);
   }
@@ -1029,7 +852,7 @@ class Viewer {
       const now = performance.now();
       this.rotY += dx * 0.009;
       this.rotX = clamp(this.rotX + dy * 0.004, -0.35, 0.45);
-      this.velY = (dx * 0.009) / Math.max(now - drag.t, 8) * 16;
+      this.velY = ((dx * 0.009) / Math.max(now - drag.t, 8)) * 16;
       drag = { x: e.clientX, y: e.clientY, t: now };
       this.request();
     });
@@ -1047,7 +870,6 @@ class Viewer {
     el.addEventListener(
       'wheel',
       (e) => {
-        if (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaY) < 40 && !this.host.matches(':hover')) return;
         e.preventDefault();
         this.setZoom(this.zoom * (e.deltaY > 0 ? 0.92 : 1.08));
       },
@@ -1056,13 +878,12 @@ class Viewer {
   }
 
   setZoom(z) {
-    this.zoom = clamp(z, 0.8, 2.6);
+    this.zoom = clamp(z, 0.8, 3.2);
     this.frame();
     this.request();
   }
 
   view(angle) {
-    // shortest path to the requested angle
     const cur = this.rotY;
     let d = (angle - cur) % TAU;
     if (d > Math.PI) d -= TAU;
@@ -1086,7 +907,7 @@ class Viewer {
     if (this.targetY !== null) {
       const d = this.targetY - this.rotY;
       this.rotY += d * 0.16;
-      this.rotX += (0.05 - this.rotX) * 0.16;
+      this.rotX += (0.04 - this.rotX) * 0.16;
       if (Math.abs(d) < 0.001) {
         this.rotY = this.targetY;
         this.targetY = null;
@@ -1101,7 +922,6 @@ class Viewer {
     if (moving) this.request();
   }
 
-  // Render the model from a given angle into a new 2D canvas.
   snapshot(angle, w, h) {
     const r = this.renderer;
     const prevRatio = r.getPixelRatio();
@@ -1116,8 +936,7 @@ class Viewer {
     this.camera.updateProjectionMatrix();
     this.zoom = 1;
     this.frame();
-    this.pivot.rotation.set(0.03, angle, 0);
-    this.shadow.visible = true;
+    this.pivot.rotation.set(0.02, angle, 0);
     r.render(this.scene, this.camera);
     const out = makeCanvas(w, h);
     out.getContext('2d').drawImage(r.domElement, 0, 0, w, h);
@@ -1138,82 +957,70 @@ class Viewer {
 /* ------------------------------------------------------------------ */
 
 class KitModel {
-  constructor(viewer, painter) {
+  constructor(viewer, kit) {
     this.viewer = viewer;
-    this.painter = painter;
+    this.kit = kit;
+    this.painter = new Painter(kit);
     const aniso = viewer.renderer.capabilities.getMaxAnisotropy();
-    const normal = new THREE.CanvasTexture(fabricNormalMap());
-    normal.wrapS = normal.wrapT = THREE.RepeatWrapping;
-    this.normalBase = normal;
-    this.tex = {};
-    this.mats = {};
-    for (const [k, c] of Object.entries(painter.c)) {
-      const t = new THREE.CanvasTexture(c);
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = aniso;
-      this.tex[k] = t;
-      const n = normal.clone();
-      n.needsUpdate = true;
-      const rep = k === 'torso' ? [26, 11] : k === 'shortsTop' ? [14, 3] : [9, 6];
-      n.repeat.set(rep[0], rep[1]);
-      this.mats[k] = new THREE.MeshStandardMaterial({
-        map: t,
-        normalMap: n,
-        normalScale: new THREE.Vector2(0.35, 0.35),
-        roughness: 0.78,
+    const knit = fabricNormalMap();
+    const group = new THREE.Group();
+    group.scale.setScalar(0.01);
+    this.parts = { jersey: [], shorts: [], socks: [] };
+    this.textures = [];
+    kit.meshes.forEach((m, mi) => {
+      const tex = new THREE.CanvasTexture(m.canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = aniso;
+      this.textures.push(tex);
+      const nrm = new THREE.CanvasTexture(knit);
+      nrm.wrapS = nrm.wrapT = THREE.RepeatWrapping;
+      nrm.repeat.set(mi === 0 ? 34 : 46, mi === 0 ? 34 : 46);
+      const mat = new THREE.MeshPhysicalMaterial({
+        map: tex,
+        normalMap: nrm,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughness: 0.82,
         metalness: 0,
+        sheen: 0.55,
+        sheenRoughness: 0.7,
+        sheenColor: new THREE.Color(0.35, 0.35, 0.35),
         side: THREE.DoubleSide,
       });
-    }
-    this.trimMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, side: THREE.DoubleSide });
-    this.shortsTrimMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 });
-    this.key = '';
+      // split the mesh into jersey / shorts / socks so each can be hidden
+      const buckets = { jersey: [], shorts: [], socks: [] };
+      for (let t = 0; t < m.index.length; t += 3) {
+        const part = kit.islands[m.island[m.index[t]]].part;
+        const b = SOCK_PARTS.has(part) ? 'socks' : SHORTS_PARTS.has(part) ? 'shorts' : 'jersey';
+        buckets[b].push(m.index[t], m.index[t + 1], m.index[t + 2]);
+      }
+      for (const [name, idx] of Object.entries(buckets)) {
+        if (!idx.length) continue;
+        const g = new THREE.BufferGeometry();
+        for (const a of ['position', 'normal', 'uv']) g.setAttribute(a, m.geo.getAttribute(a));
+        g.setIndex(idx);
+        const mesh = new THREE.Mesh(g, mat);
+        this.parts[name].push(mesh);
+        group.add(mesh);
+      }
+    });
+    this.group = group;
+    this.kitKey = null;
+    viewer.setModel(group);
   }
 
   build(st) {
-    const key = [st.sleeve, st.neck, st.fit, st.shorts].join('|');
-    if (key === this.key) return false;
-    this.key = key;
-    if (this.group) {
-      this.group.traverse((o) => o.geometry && o.geometry.dispose());
-    }
-    const group = new THREE.Group();
-    const torso = buildTorso(st.fit);
-    this.torso = torso;
-    group.add(new THREE.Mesh(torso.geo, this.mats.torso));
-    this.sleeves = {};
-    for (const side of [1, -1]) {
-      const s = buildSleeve(side, st.sleeve === 'long', st.fit);
-      this.sleeves[side] = s;
-      group.add(new THREE.Mesh(s.geo, this.mats['sleeve' + (side > 0 ? '1' : '_1')]));
-      const end = s.rows[s.rows.length - 1].slice(0, -1);
-      group.add(new THREE.Mesh(tubeAlong(end, 0.007, true), this.trimMat));
-    }
-    const neckPts = necklinePath(torso, st.neck);
-    group.add(new THREE.Mesh(tubeAlong(neckPts, st.neck === 'polo' ? 0.01 : 0.014, true), this.trimMat));
-    if (st.neck === 'polo') group.add(new THREE.Mesh(buildPoloCollar(torso), this.trimMat));
-    this.shorts = null;
-    if (st.shorts) {
-      const sh = buildShorts(st.fit);
-      this.shorts = sh;
-      group.add(new THREE.Mesh(sh.top, this.mats.shortsTop));
-      for (const side of [1, -1]) {
-        const L = sh.legs[side];
-        group.add(new THREE.Mesh(L.geo, this.mats['leg' + (side > 0 ? '1' : '_1')]));
-        const end = L.rows[L.rows.length - 1].slice(0, -1);
-        group.add(new THREE.Mesh(tubeAlong(end, 0.006, true), this.shortsTrimMat));
-      }
-    }
-    this.group = group;
-    this.viewer.setModel(group);
+    const key = st.kit;
+    if (key === this.kitKey) return false;
+    this.kitKey = key;
+    for (const m of this.parts.shorts) m.visible = st.kit !== 'jersey';
+    for (const m of this.parts.socks) m.visible = st.kit === 'full';
+    this.viewer.refit();
     return true;
   }
 
   paint(st, images) {
-    this.painter.paint(st, this, images);
-    for (const t of Object.values(this.tex)) t.needsUpdate = true;
-    this.trimMat.color.set(st.colors.accent);
-    this.shortsTrimMat.color.set(st.colors.accent);
+    this.painter.paint(st, images);
+    for (const t of this.textures) t.needsUpdate = true;
     this.viewer.request();
   }
 }
@@ -1321,6 +1128,8 @@ const ICONS = {
     '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M22 8l-14 8 5 13 6-3v30h26V26l6 3 5-13-14-8c-1 4-5 7-10 7s-9-3-10-7z"/></svg>',
   long:
     '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M22 8L8 14l-3 40h7l4-28 3-1v31h26V25l3 1 4 28h7l-3-40-14-6c-1 4-5 7-10 7s-9-3-10-7z"/></svg>',
+  kit: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M22 4l-12 7 4 11 5-2v18h26V20l5 2 4-11-12-7c-1 3-5 6-10 6s-9-3-10-6zM19 40h26l2 20H35l-3-12-3 12H17z"/></svg>',
+  full: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M24 2l-10 6 3 9 4-2v14h22V15l4 2 3-9-10-6c-1 3-4 5-8 5s-7-2-8-5zM21 31h22l2 13h-9l-4-8-4 8h-9zM21 46h7v10l3 4h-11zM36 46h7v14H32l4-4z"/></svg>',
   crew: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 22c6-6 14-10 24-10s18 4 24 10M18 16c2 7 8 11 14 11s12-4 14-11" fill="none" stroke-width="4"/></svg>',
   vneck: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 22c6-6 14-10 24-10s18 4 24 10M18 16l14 20 14-20" fill="none" stroke-width="4"/></svg>',
   polo: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 24c6-6 14-10 24-10s18 4 24 10M18 14l8 14 6-8 6 8 8-14M32 20v24" fill="none" stroke-width="4"/><circle cx="32" cy="30" r="2"/><circle cx="32" cy="38" r="2"/></svg>',
@@ -1383,10 +1192,9 @@ class KitDesigner {
   defaultState() {
     const d = this.cfg.defaults || {};
     return {
-      sleeve: 'short',
-      neck: 'crew',
       fit: 'men',
-      shorts: !!this.cfg.shortsDefault,
+      kit: this.cfg.kitDefault || 'full',
+      sockStripes: true,
       pattern: 'stripes',
       tonal: 'none',
       colors: {
@@ -1395,6 +1203,7 @@ class KitDesigner {
         accent: d.accent || '#FFFFFF',
         sleeve: d.primary || '#0E1B4D',
         shorts: d.primary || '#0E1B4D',
+        socks: d.primary || '#0E1B4D',
         text: d.accent || '#FFFFFF',
         textOutline: d.primary || '#0E1B4D',
       },
@@ -1413,10 +1222,10 @@ class KitDesigner {
     const url = this.root.dataset.threeUrl;
     THREE = await import(new URL(url, document.baseURI).href);
     this.renderShell();
-    const hiRes = (window.devicePixelRatio || 1) > 1 && !/Mobi|Android/i.test(navigator.userAgent);
-    this.painter = new Painter(hiRes);
     this.viewer = new Viewer(this.stage);
-    this.model = new KitModel(this.viewer, this.painter);
+    const data = await loadKitData(new URL(this.root.dataset.modelUrl, document.baseURI).href);
+    this.kit = new Kit(data);
+    this.model = new KitModel(this.viewer, this.kit);
     await this.restore();
     this.renderPanel();
     this.update(true);
@@ -1478,7 +1287,9 @@ class KitDesigner {
       if (!raw) return;
       const { state, art } = JSON.parse(raw);
       if (!state || !state.colors) return;
-      this.state = Object.assign(this.defaultState(), state);
+      const def = this.defaultState();
+      this.state = Object.assign(def, state, { colors: Object.assign(def.colors, state.colors) });
+      if (!KIT_LABEL[this.state.kit]) this.state.kit = def.kit;
       for (const layer of this.state.layers) {
         const a = art && art[layer.id];
         if (!a) continue;
@@ -1647,10 +1458,11 @@ class KitDesigner {
     const sizeI = this.optionIndex('size');
     const kitI = this.optionIndex('kit');
     const want = (v, i, val) => i < 0 || String(v.options[i]).toLowerCase() === String(val).toLowerCase();
-    const kitVal = this.state.shorts ? 'Jersey + Shorts' : 'Jersey';
+    const kitVal = KIT_VARIANT[this.state.kit];
     return (
       vs.find((v) => want(v, fitI, FIT_LABEL[this.state.fit]) && want(v, sizeI, size) && want(v, kitI, kitVal)) ||
       vs.find((v) => want(v, fitI, FIT_LABEL[this.state.fit]) && want(v, kitI, kitVal)) ||
+      vs.find((v) => want(v, fitI, FIT_LABEL[this.state.fit]) && want(v, sizeI, size) && want(v, kitI, KIT_VARIANT.shorts)) ||
       vs[0]
     );
   }
@@ -1663,7 +1475,7 @@ class KitDesigner {
     const money = (c) => formatMoney(c, this.cfg.moneyFormat);
     this.summaryEl.innerHTML = '';
     this.summaryEl.append(
-      h('span', { class: 'fkd-summary__line', text: `${SLEEVE_LABEL[this.state.sleeve]} · ${NECK_LABEL[this.state.neck]} · ${FIT_LABEL[this.state.fit]}${this.state.shorts ? ' · with shorts' : ''}` }),
+      h('span', { class: 'fkd-summary__line', text: `${KIT_LABEL[this.state.kit]} · ${FIT_LABEL[this.state.fit]}` }),
       h(
         'span',
         { class: 'fkd-summary__price' },
@@ -1705,53 +1517,34 @@ class KitDesigner {
 
   panel_style() {
     const st = this.state;
-    const sleeves = [
-      { id: 'short', label: 'Short sleeve', icon: ICONS.short },
-      { id: 'long', label: 'Long sleeve', icon: ICONS.long },
-    ].filter((o) => o.id === 'short' || this.cfg.allowLong !== false);
     return h(
       'div',
       { class: 'fkd-pane' },
-      this.field('1. Pick your silhouette', this.tiles('Sleeves', sleeves, st.sleeve, (v) => this.set('sleeve', v, { rerender: true }), 'fkd-tiles--icons')),
       this.field(
-        '2. Pick a neck shape',
+        '1. Choose your kit',
         this.tiles(
-          'Neck',
+          'Kit',
           [
-            { id: 'crew', label: 'Crew neck', icon: ICONS.crew },
-            { id: 'vneck', label: 'V-neck', icon: ICONS.vneck },
-            { id: 'polo', label: 'Polo collar', icon: ICONS.polo },
+            { id: 'jersey', label: 'Jersey only', icon: ICONS.short },
+            { id: 'shorts', label: 'Jersey + shorts', icon: ICONS.kit },
+            { id: 'full', label: 'Full kit with socks', icon: ICONS.full },
           ],
-          st.neck,
-          (v) => this.set('neck', v, { rerender: true }),
+          st.kit,
+          (v) => this.set('kit', v, { rerender: true }),
           'fkd-tiles--icons'
         )
       ),
       this.field(
-        '3. Choose the fit',
+        '2. Choose the fit',
         this.tiles(
           'Fit',
           Object.entries(FIT_LABEL).map(([id, label]) => ({ id, label })),
           st.fit,
           (v) => this.set('fit', v, { rerender: true }),
           'fkd-tiles--compact'
-        )
-      ),
-      this.cfg.allowShorts !== false
-        ? this.field(
-            '4. Kit',
-            this.tiles(
-              'Kit',
-              [
-                { id: 'no', label: 'Jersey only' },
-                { id: 'yes', label: 'Jersey + shorts' },
-              ],
-              st.shorts ? 'yes' : 'no',
-              (v) => this.set('shorts', v === 'yes', { rerender: true }),
-              'fkd-tiles--compact'
-            )
-          )
-        : null
+        ),
+        h('p', { class: 'fkd-note', text: 'Short-sleeve crew-neck jersey in performance mesh. Sizes are chosen per player in the last step.' })
+      )
     );
   }
 
@@ -1815,12 +1608,37 @@ class KitDesigner {
       this.colourRow('Pattern colour', 'secondary'),
       this.colourRow('Trim (collar, cuffs, piping)', 'accent'),
       this.colourRow('Sleeves', 'sleeve'),
-      st.shorts ? this.colourRow('Shorts', 'shorts') : null,
+      st.kit !== 'jersey' ? this.colourRow('Shorts', 'shorts') : null,
+      st.kit === 'full' ? this.colourRow('Socks', 'socks') : null,
+      st.kit === 'full'
+        ? h(
+            'label',
+            { class: 'fkd-check' },
+            h('input', { type: 'checkbox', checked: st.sockStripes, onchange: (e) => this.set('sockStripes', e.target.checked) }),
+            h('span', { text: 'Trim-colour bands on the socks' })
+          )
+        : null,
       this.field(
         'Tonal print',
         this.tiles('Tonal print', TONALS, st.tonal, (v) => this.set('tonal', v, { rerender: true }), 'fkd-tiles--compact')
       )
     );
+  }
+
+  zoneAvailable(id) {
+    const z = ZONES[id];
+    if (!z) return false;
+    if (z.piece === 'shorts') return this.state.kit !== 'jersey';
+    if (z.piece === 'socks') return this.state.kit === 'full';
+    return true;
+  }
+
+  viewZone(id) {
+    const z = ZONES[id];
+    if (!z) return;
+    if (z.piece === 'back') this.viewer.view(Math.PI);
+    else if (z.piece === 'sleeve') this.viewer.view(z.side > 0 ? -Math.PI / 2 : Math.PI / 2);
+    else this.viewer.view(0);
   }
 
   panel_graphics() {
@@ -1841,8 +1659,8 @@ class KitDesigner {
               class: 'fkd-btn fkd-btn--outline fkd-btn--block',
               onclick: () => {
                 const used = new Set(st.layers.map((l) => l.zone));
-                const zone = Object.keys(ZONES).find((z) => !used.has(z) && (st.shorts || ZONES[z].piece !== 'leg')) || 'back-lower';
-                st.layers.push({ id: uid(), label: 'Graphic ' + (st.layers.length + 1), zone, size: ZONES[zone].size * 100, dx: 0, dy: 0, knockout: false });
+                const zone = Object.keys(ZONES).find((z) => !used.has(z) && this.zoneAvailable(z)) || 'back-lower';
+                st.layers.push({ id: uid(), label: 'Graphic ' + (st.layers.length + 1), zone, size: ZONES[zone].size, dx: 0, dy: 0, knockout: false });
                 this.renderPanel();
               },
             },
@@ -1868,7 +1686,7 @@ class KitDesigner {
         try {
           await this.setLayerFile(layer, f);
           this.renderPanel();
-          this.viewer.view(z && (z.side === 'back' || (z.piece === 'sleeve' && false)) ? Math.PI : z && z.piece === 'sleeve' ? (z.side > 0 ? -Math.PI / 2 : Math.PI / 2) : 0);
+          this.viewZone(layer.zone);
         } catch (ex) {
           err.textContent = ex.message;
         }
@@ -1904,7 +1722,7 @@ class KitDesigner {
     });
 
     const zoneOptions = Object.entries(ZONES)
-      .filter(([, zz]) => st.shorts || zz.piece !== 'leg')
+      .filter(([id]) => this.zoneAvailable(id))
       .map(([id, zz]) => h('option', { value: id, selected: id === layer.zone }, zz.label));
     const slider = (label, key, min, max, step, unit) => {
       const out = h('output', { text: layer[key] + unit });
@@ -1926,7 +1744,7 @@ class KitDesigner {
         })
       );
     };
-    const maxSize = Math.round((z ? z.max : 0.3) * 100);
+    const maxSize = z ? z.max : 30;
     return h(
       'div',
       { class: 'fkd-layer' },
@@ -1970,12 +1788,12 @@ class KitDesigner {
               onchange: (e) => {
                 layer.zone = e.target.value;
                 const nz = ZONES[layer.zone];
-                layer.size = Math.round(nz.size * 1000) / 10;
+                layer.size = nz.size;
                 layer.dx = 0;
                 layer.dy = 0;
                 this.renderPanel();
                 this.update();
-                this.viewer.view(nz.side === 'back' ? Math.PI : nz.piece === 'sleeve' ? (nz.side > 0 ? -Math.PI / 2 : Math.PI / 2) : 0);
+                this.viewZone(layer.zone);
               },
             },
             zoneOptions
@@ -2048,7 +1866,7 @@ class KitDesigner {
         'Where to print',
         check('Name on back', 'backName'),
         check('Number on back', 'backNumber'),
-        st.shorts ? check('Number on shorts', 'shortsNumber') : null,
+        st.kit !== 'jersey' ? check('Number on shorts', 'shortsNumber') : null,
         h(
           'label',
           { class: 'fkd-select' },
@@ -2193,13 +2011,13 @@ class KitDesigner {
     const c = st.colors;
     const pat = PATTERNS.find((p) => p.id === st.pattern);
     return {
-      Style: `${SLEEVE_LABEL[st.sleeve]}, ${NECK_LABEL[st.neck]}, ${FIT_LABEL[st.fit]}${st.shorts ? ', with shorts' : ''}`,
-      Colours: `${pat ? pat.label : st.pattern} · main ${c.primary} · pattern ${c.secondary} · trim ${c.accent} · sleeves ${c.sleeve}${st.shorts ? ` · shorts ${c.shorts}` : ''}${st.tonal !== 'none' ? ` · tonal ${st.tonal}` : ''}`,
+      Style: `${KIT_LABEL[st.kit]}, ${FIT_LABEL[st.fit]}, short sleeve crew neck`,
+      Colours: `${pat ? pat.label : st.pattern} · main ${c.primary} · pattern ${c.secondary} · trim ${c.accent} · sleeves ${c.sleeve}${st.kit !== 'jersey' ? ` · shorts ${c.shorts}` : ''}${st.kit === 'full' ? ` · socks ${c.socks}${st.sockStripes ? ' with trim bands' : ''}` : ''}${st.tonal !== 'none' ? ` · tonal ${st.tonal}` : ''}`,
       Lettering: `${fontById(st.text.font).label} font · ${c.text}${st.text.outline ? ` outline ${c.textOutline}` : ''} · ${[
         st.text.backName && 'name on back',
         st.text.backNumber && 'number on back',
         st.text.frontNumber !== 'none' && `front number (${st.text.frontNumber === 'centre' ? 'centre' : 'right chest'})`,
-        st.shorts && st.text.shortsNumber && 'number on shorts',
+        st.kit !== 'jersey' && st.text.shortsNumber && 'number on shorts',
       ]
         .filter(Boolean)
         .join(', ')}`,
@@ -2279,10 +2097,9 @@ class KitDesigner {
       const common = { 'Design ID': this.designId, ...lines };
       if (st.notes) common.Notes = st.notes;
       common._design = JSON.stringify({
-        sleeve: st.sleeve,
-        neck: st.neck,
+        kit: st.kit,
+        sockStripes: st.sockStripes,
         fit: st.fit,
-        shorts: st.shorts,
         pattern: st.pattern,
         tonal: st.tonal,
         colors: st.colors,

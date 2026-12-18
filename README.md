@@ -4,7 +4,7 @@ A 3D kit designer for the FITZ Shopify store. Customers design their own team un
 
 ## What customers can do
 
-1. **Style**: short or long sleeves, crew / V-neck / polo collar, Men / Women / Kids fit, jersey only or jersey + shorts.
+1. **Style**: jersey only, jersey + shorts, or full kit with socks; Men / Women / Kids fit. The 3D preview uses the licensed *Soccer Outfit Kit 01* model (short-sleeve crew neck).
 2. **Colours**: 10 patterns (solid, stripes, pinstripe, hoops, halves, sash, chevron, side panels, shoulders, fade), main / pattern / trim / sleeve / shorts colours, optional tonal print.
 3. **Logos**: upload team logo, sponsors and other artwork (PNG, JPG, SVG, WEBP) and place them on 11 zones (chest, front sponsor, back, sleeves, shorts), with size and position sliders and an optional white-background remover.
 4. **Names**: 5 lettering styles, colours, outline, and where to print (back name, back number, front number, shorts number).
@@ -28,6 +28,8 @@ A hidden `_design` property holds the full design as JSON.
 | `theme/assets/fitz-kit-designer.css` | Styles. |
 | `theme/sections/fitz-kit-designer.liquid` | Theme section with merchant settings (copy, colours, options, minimum order). |
 | `theme/templates/product.kit-designer.json` | Product template that shows the designer. |
+| `demo/fitz-kit-model.bin` | The 3D kit in the designer's compact format (FKD1). Upload it to Shopify **Settings > Files**; the section loads it with `file_url`. |
+| `tools/build_kit.py` | Rebuilds the `.bin` from the model's OBJ: `python3 tools/build_kit.py kit.obj fitz-kit-model.bin`. Splits the UV islands into panels (front, back, sleeves, cuffs, collar, shorts, socks). |
 | `demo/index.html` | Local demo page (run `npm run demo`, open http://localhost:8765/demo/). |
 
 Three.js r170 (`three.module.min.js`) is uploaded to the theme's assets.
@@ -35,7 +37,7 @@ Three.js r170 (`three.module.min.js`) is uploaded to the theme's assets.
 ## Shopify setup
 
 - Theme: **Ride – Kit Designer (preview)** (unpublished copy of the live theme).
-- Product: **Custom Team Kit** (`/products/custom-team-kit`), template `kit-designer`, options `Kit` (Jersey / Jersey + Shorts), `Fit` (Men / Women / Kids), `Size`. Prices are placeholders.
+- Product: **Custom Team Kit** (`/products/custom-team-kit`), template `kit-designer`, options `Kit` (Jersey / Jersey + Shorts / Full kit), `Fit` (Men / Women / Kids), `Size`. Prices are placeholders.
 - The section matches variants by the option names `Kit`, `Fit` and `Size`.
 
 ## Develop

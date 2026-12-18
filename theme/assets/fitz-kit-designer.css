@@ -36,18 +36,6 @@
     var(--fkd-stage);
   overflow: hidden;
 }
-.fkd-stage::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: 9%;
-  width: 46%;
-  aspect-ratio: 1;
-  transform: translateX(-50%) rotateX(72deg);
-  border: 2px solid rgba(255, 255, 255, 0.07);
-  border-radius: 50%;
-  pointer-events: none;
-}
 .fkd-stage__canvas { position: absolute; inset: 0; cursor: grab; z-index: 1; }
 .fkd-stage__canvas.is-dragging { cursor: grabbing; }
 .fkd-stage__canvas canvas { display: block; width: 100%; height: 100%; }
