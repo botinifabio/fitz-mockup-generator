@@ -36,17 +36,188 @@ const FONTS = [
   { id: 'russo', label: 'Sport', family: '"Russo One", Arial Black, sans-serif', weight: 400 },
 ];
 
+/*
+ * Pattern registries. To add a pattern, add one entry:
+ *   id, label, preview(a, b, c) -> CSS background for the picker tile,
+ *   draw(g) -> paints the pattern in world centimetres (X across the body,
+ *   + towards the wearer's left; Y up from the ground). g.R(x0, y0, x1, y1)
+ *   fills a rectangle, g.poly(points) fills a polygon, both in the current
+ *   fill colour (the pattern colour unless the entry changes it).
+ * Jersey: g = { ctx, R, poly, col, front, top (neckline y), hem (hem y), mid }
+ */
 const PATTERNS = [
-  { id: 'solid', label: 'Solid' },
-  { id: 'stripes', label: 'Stripes' },
-  { id: 'pinstripe', label: 'Pinstripe' },
-  { id: 'hoops', label: 'Hoops' },
-  { id: 'halves', label: 'Halves' },
-  { id: 'sash', label: 'Sash' },
-  { id: 'chevron', label: 'Chevron' },
-  { id: 'sides', label: 'Side panels' },
-  { id: 'shoulders', label: 'Shoulders' },
-  { id: 'fade', label: 'Fade' },
+  { id: 'solid', label: 'Solid', preview: (a) => a, draw: () => {} },
+  {
+    id: 'stripes', label: 'Stripes',
+    preview: (a, b) => `repeating-linear-gradient(90deg, ${a} 0 8px, ${b} 8px 16px)`,
+    draw: (g) => { for (let x = -3.5 - 14 * 4; x < 60; x += 14) g.R(x, g.hem - 5, x + 7, 170); },
+  },
+  {
+    id: 'pinstripe', label: 'Pinstripe',
+    preview: (a, b) => `repeating-linear-gradient(90deg, ${a} 0 6px, ${b} 6px 7px)`,
+    draw: (g) => { for (let x = -60; x <= 60; x += 3.2) g.R(x - 0.2, g.hem - 5, x + 0.2, 170); },
+  },
+  {
+    id: 'twin', label: 'Twin stripes',
+    preview: (a, b) => `linear-gradient(90deg, ${a} 0 34%, ${b} 34% 43%, ${a} 43% 57%, ${b} 57% 66%, ${a} 66%)`,
+    draw: (g) => { g.R(-7.5, g.hem - 5, -3.5, 170); g.R(3.5, g.hem - 5, 7.5, 170); },
+  },
+  {
+    id: 'hoops', label: 'Hoops',
+    preview: (a, b) => `repeating-linear-gradient(0deg, ${a} 0 8px, ${b} 8px 16px)`,
+    draw: (g) => { for (let y = g.hem + 3; y < 170; y += 15) g.R(-60, y, 60, y + 7.5); },
+    sleeves: (g) => { for (let y = g.hem + 31; y < 170; y += 15) g.R(-80, y, 80, y + 7.5); },
+  },
+  {
+    id: 'pinhoops', label: 'Thin hoops',
+    preview: (a, b) => `repeating-linear-gradient(0deg, ${a} 0 6px, ${b} 6px 8px)`,
+    draw: (g) => { for (let y = g.hem + 2; y < 170; y += 4) g.R(-60, y, 60, y + 0.9); },
+    sleeves: (g) => { for (let y = g.hem + 2; y < 170; y += 4) g.R(-80, y, 80, y + 0.9); },
+  },
+  {
+    id: 'band', label: 'Chest band',
+    preview: (a, b) => `linear-gradient(180deg, ${a} 0 28%, ${b} 28% 46%, ${a} 46%)`,
+    draw: (g) => g.R(-60, g.top - 24, 60, g.top - 13),
+    sleeves: (g) => g.R(-80, g.top - 24, 80, g.top - 13),
+  },
+  {
+    id: 'halves', label: 'Halves',
+    preview: (a, b) => `linear-gradient(90deg, ${b} 50%, ${a} 50%)`,
+    draw: (g) => g.R(-60, g.hem - 5, 0, 170),
+  },
+  {
+    id: 'quarters', label: 'Quarters',
+    preview: (a, b) => `conic-gradient(${a} 0 25%, ${b} 0 50%, ${a} 0 75%, ${b} 0)`,
+    draw: (g) => { g.R(-60, g.mid, 0, 170); g.R(0, g.hem - 5, 60, g.mid); },
+  },
+  {
+    id: 'checks', label: 'Checks',
+    preview: (a, b) => `repeating-conic-gradient(${a} 0 25%, ${b} 0 50%) 0 0 / 18px 18px`,
+    draw: (g) => {
+      const c = 9;
+      for (let y = g.hem - 5, r = 0; y < 170; y += c, r++)
+        for (let x = -63 + (r % 2) * c; x < 60; x += 2 * c) g.R(x, y, x + c, y + c);
+    },
+  },
+  {
+    id: 'sash', label: 'Sash',
+    preview: (a, b) => `linear-gradient(55deg, ${a} 38%, ${b} 38% 62%, ${a} 62%)`,
+    draw: (g) => g.front
+      ? g.poly([[-26, 162], [-12, 162], [30, g.hem - 6], [16, g.hem - 6]])
+      : g.poly([[26, 162], [12, 162], [-30, g.hem - 6], [-16, g.hem - 6]]),
+  },
+  {
+    id: 'diagonal', label: 'Diagonal',
+    preview: (a, b) => `repeating-linear-gradient(45deg, ${a} 0 7px, ${b} 7px 10px)`,
+    draw: (g) => {
+      for (let x = -160; x < 60; x += 6) g.poly([[x, g.hem - 5], [x + 2, g.hem - 5], [x + 2 + 100, g.hem + 95], [x + 100, g.hem + 95]]);
+    },
+  },
+  {
+    id: 'chevron', label: 'Chevron',
+    preview: (a, b) => `linear-gradient(to top right, transparent 42%, ${b} 42% 58%, transparent 58%) 0 0 / 50% 70% no-repeat, linear-gradient(to top left, transparent 42%, ${b} 42% 58%, transparent 58%) 100% 0 / 50% 70% no-repeat, ${a}`,
+    draw: (g) => { if (g.front) g.poly([[-40, g.top - 8], [0, g.top - 26], [40, g.top - 8], [40, g.top - 15], [0, g.top - 33], [-40, g.top - 15]]); },
+  },
+  {
+    id: 'sides', label: 'Side panels',
+    preview: (a, b, c) => `linear-gradient(90deg, ${b} 0 18%, ${c} 18% 21%, ${a} 21% 79%, ${c} 79% 82%, ${b} 82%)`,
+    draw: (g) => {
+      g.R(-60, g.hem - 5, -13, 170);
+      g.R(13, g.hem - 5, 60, 170);
+      g.ctx.fillStyle = g.col.accent;
+      g.R(-13.6, g.hem - 5, -13, 170);
+      g.R(13, g.hem - 5, 13.6, 170);
+    },
+  },
+  {
+    id: 'shoulders', label: 'Shoulders',
+    preview: (a, b, c) => `linear-gradient(180deg, ${b} 0 30%, ${c} 30% 34%, ${a} 34%)`,
+    draw: (g) => {
+      g.R(-60, g.top - 12, 60, 170);
+      g.ctx.fillStyle = g.col.accent;
+      g.R(-60, g.top - 12.7, 60, g.top - 12);
+    },
+    sleeves: (g) => g.R(-80, 120, 80, 170),
+  },
+  {
+    id: 'fade', label: 'Fade',
+    preview: (a, b) => `linear-gradient(0deg, ${b}, ${a} 80%)`,
+    draw: (g) => {
+      const gr = g.ctx.createLinearGradient(0, g.hem, 0, g.hem + 45);
+      gr.addColorStop(0, g.col.secondary);
+      gr.addColorStop(1, g.col.secondary + '00');
+      g.ctx.fillStyle = gr;
+      g.R(-60, g.hem - 5, 60, 170);
+    },
+  },
+];
+
+// Shorts: g = { ctx, R, col } with col.shortsTrim as the fill. Legs span y 62-106, outer seams near |x| 16.
+const SHORTS_PATTERNS = [
+  { id: 'solid', label: 'Plain', preview: (a) => a, draw: () => {} },
+  {
+    id: 'panel', label: 'Side panel',
+    preview: (a, b) => `linear-gradient(90deg, ${b} 0 16%, ${a} 16% 84%, ${b} 84%)`,
+    draw: (g) => { g.R(16.2, 40, 30, 110); g.R(-30, 40, -16.2, 110); },
+  },
+  {
+    id: 'stripe', label: 'Side stripe',
+    preview: (a, b) => `linear-gradient(90deg, ${a} 0 8%, ${b} 8% 14%, ${a} 14% 86%, ${b} 86% 92%, ${a} 92%)`,
+    draw: (g) => { g.R(14.6, 40, 16.6, 110); g.R(-16.6, 40, -14.6, 110); },
+  },
+  {
+    id: 'twin', label: 'Twin stripes',
+    preview: (a, b) => `linear-gradient(90deg, ${a} 0 5%, ${b} 5% 9%, ${a} 9% 12%, ${b} 12% 16%, ${a} 16% 84%, ${b} 84% 88%, ${a} 88% 91%, ${b} 91% 95%, ${a} 95%)`,
+    draw: (g) => { for (const s of [1, -1]) { g.R(s * 13.4, 40, s * 14.6, 110); g.R(s * 15.6, 40, s * 16.8, 110); } },
+  },
+  {
+    id: 'hem', label: 'Leg band',
+    preview: (a, b) => `linear-gradient(0deg, ${a} 0 12%, ${b} 12% 30%, ${a} 30%)`,
+    draw: (g) => g.R(-60, 69, 60, 74),
+  },
+  {
+    id: 'halves', label: 'Halves',
+    preview: (a, b) => `linear-gradient(90deg, ${a} 50%, ${b} 50%)`,
+    draw: (g) => g.R(0, 40, 60, 110),
+  },
+];
+
+// Socks: g = { ctx, R, col, top (top of the sock below the cuff) } with col.socksTrim as the fill.
+const SOCK_PATTERNS = [
+  { id: 'solid', label: 'Plain', preview: (a) => a, draw: () => {} },
+  {
+    id: 'bands', label: 'Two bands',
+    preview: (a, b) => `linear-gradient(180deg, ${a} 0 12%, ${b} 12% 20%, ${a} 20% 26%, ${b} 26% 34%, ${a} 34%)`,
+    draw: (g) => { g.R(-40, g.top - 6, 40, g.top - 4.2); g.R(-40, g.top - 9.2, 40, g.top - 7.4); },
+  },
+  {
+    id: 'wide', label: 'Wide band',
+    preview: (a, b) => `linear-gradient(180deg, ${a} 0 10%, ${b} 10% 34%, ${a} 34%)`,
+    draw: (g) => g.R(-40, g.top - 14, 40, g.top - 5),
+  },
+  {
+    id: 'hoops', label: 'Hoops',
+    preview: (a, b) => `repeating-linear-gradient(180deg, ${a} 0 7px, ${b} 7px 14px)`,
+    draw: (g) => { for (let y = 15; y < g.top - 2; y += 7) g.R(-40, y, 40, y + 3.5); },
+  },
+  {
+    id: 'foot', label: 'Contrast foot',
+    preview: (a, b) => `linear-gradient(180deg, ${a} 0 70%, ${b} 70%)`,
+    draw: (g) => g.R(-40, -5, 40, 13),
+  },
+];
+
+// Sports. A sport becomes selectable once its 3D model URL is set in the theme section.
+const SPORTS = [
+  { id: 'soccer', label: 'Soccer' },
+  { id: 'afl', label: 'AFL' },
+  { id: 'rugby-league', label: 'Rugby league' },
+  { id: 'rugby-union', label: 'Rugby union' },
+  { id: 'netball', label: 'Netball' },
+  { id: 'basketball', label: 'Basketball' },
+  { id: 'cricket', label: 'Cricket' },
+  { id: 'volleyball', label: 'Volleyball' },
+  { id: 'touch', label: 'Touch football' },
 ];
 
 const TONALS = [
@@ -83,7 +254,7 @@ const FIT_LABEL = { men: 'Men', women: 'Women', kids: 'Kids' };
 const KIT_LABEL = { jersey: 'Jersey only', shorts: 'Jersey + shorts', full: 'Full kit with socks' };
 const KIT_VARIANT = { jersey: 'Jersey', shorts: 'Jersey + Shorts', full: 'Full kit' };
 
-const STORAGE_KEY = 'fitz-kit-designer:v2';
+const STORAGE_KEY = 'fitz-kit-designer:v3';
 
 /* ------------------------------------------------------------------ */
 /* Texture painting                                                    */
@@ -426,9 +597,9 @@ class Painter {
       case 'waistband':
         return shade(col.shorts, luminance(col.shorts) > 0.5 ? -0.1 : 0.1);
       case 'shortsHem':
-        return col.accent;
+        return col.shortsTrim;
       case 'sockCuff':
-        return st.sockStripes ? col.accent : col.socks;
+        return st.sockPattern === 'solid' ? col.socks : col.socksTrim;
       case 'sockL':
       case 'sockR':
         return col.socks;
@@ -529,75 +700,29 @@ class Painter {
       ctx.beginPath();
       pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
       ctx.closePath();
-      ctx.fillStyle = fill;
+      if (fill) ctx.fillStyle = fill;
       ctx.fill();
     };
+    const g = { ctx, R, poly: (pts) => poly(pts, ctx.fillStyle), col, front, top, hem, mid: (top + hem) / 2 };
+    const pat = PATTERNS.find((x) => x.id === st.pattern) || PATTERNS[0];
     if (body) {
       ctx.fillStyle = col.secondary;
-      switch (st.pattern) {
-        case 'stripes':
-          for (let x = -3.5 - 14 * 4; x < 60; x += 14) R(x, hem - 5, x + 7, 170);
-          break;
-        case 'pinstripe':
-          for (let x = -60; x <= 60; x += 3.2) R(x - 0.2, hem - 5, x + 0.2, 170);
-          break;
-        case 'hoops':
-          for (let y = hem + 3; y < 170; y += 15) R(-60, y, 60, y + 7.5);
-          break;
-        case 'halves':
-          R(-60, hem - 5, 0, 170);
-          break;
-        case 'sash':
-          if (front) poly([[-26, 162], [-12, 162], [30, hem - 6], [16, hem - 6]], col.secondary);
-          else poly([[26, 162], [12, 162], [-30, hem - 6], [-16, hem - 6]], col.secondary);
-          break;
-        case 'chevron':
-          if (front) poly([[-40, top - 8], [0, top - 26], [40, top - 8], [40, top - 15], [0, top - 33], [-40, top - 15]], col.secondary);
-          break;
-        case 'sides':
-          R(-60, hem - 5, -13, 170);
-          R(13, hem - 5, 60, 170);
-          ctx.fillStyle = col.accent;
-          R(-13.6, hem - 5, -13, 170);
-          R(13, hem - 5, 13.6, 170);
-          break;
-        case 'shoulders':
-          R(-60, top - 12, 60, 170);
-          ctx.fillStyle = col.accent;
-          R(-60, top - 12.7, 60, top - 12);
-          break;
-        case 'fade': {
-          const g = ctx.createLinearGradient(0, hem, 0, hem + 45);
-          g.addColorStop(0, col.secondary);
-          g.addColorStop(1, col.secondary + '00');
-          ctx.fillStyle = g;
-          R(-60, hem - 5, 60, 170);
-          break;
-        }
-        default:
-          break;
-      }
+      pat.draw(g);
       this.paintTonal(ctx, col.primary, hem);
     }
-    if ((part === 'sleeveL' || part === 'sleeveR') && st.pattern === 'shoulders') {
+    if ((part === 'sleeveL' || part === 'sleeveR') && pat.sleeves) {
       ctx.fillStyle = col.secondary;
-      R(-80, 120, 80, 170);
-    }
-    if ((part === 'sleeveL' || part === 'sleeveR') && st.pattern === 'hoops') {
-      ctx.fillStyle = col.secondary;
-      for (let y = k.hemY + 1 + 15 * 2; y < 170; y += 15) R(-80, y, 80, y + 7.5);
+      g.hem = k.hemY + 1;
+      pat.sleeves(g);
     }
     if (part.startsWith('shorts') && part !== 'shortsHem') {
-      // side stripe down the outer seam
-      ctx.fillStyle = col.accent;
-      R(16.2, 40, 30, 110);
-      R(-30, 40, -16.2, 110);
+      ctx.fillStyle = col.shortsTrim;
+      (SHORTS_PATTERNS.find((x) => x.id === st.shortsPattern) || SHORTS_PATTERNS[0]).draw(g);
     }
-    if ((part === 'sockL' || part === 'sockR') && st.sockStripes) {
-      ctx.fillStyle = col.accent;
-      const t = k.sockTop;
-      R(-40, t - 6, 40, t - 4.2);
-      R(-40, t - 9.2, 40, t - 7.4);
+    if (part === 'sockL' || part === 'sockR') {
+      ctx.fillStyle = col.socksTrim;
+      g.top = k.sockTop;
+      (SOCK_PATTERNS.find((x) => x.id === st.sockPattern) || SOCK_PATTERNS[0]).draw(g);
     }
   }
 
@@ -1141,30 +1266,6 @@ const ICONS = {
   eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5c5 0 9 4.5 10 7-1 2.5-5 7-10 7S3 14.5 2 12c1-2.5 5-7 10-7zm0 3a4 4 0 100 8 4 4 0 000-8z"/></svg>',
 };
 
-function patternPreview(id, a, b, c) {
-  switch (id) {
-    case 'stripes':
-      return `repeating-linear-gradient(90deg, ${a} 0 8px, ${b} 8px 16px)`;
-    case 'pinstripe':
-      return `repeating-linear-gradient(90deg, ${a} 0 6px, ${b} 6px 7px)`;
-    case 'hoops':
-      return `repeating-linear-gradient(0deg, ${a} 0 8px, ${b} 8px 16px)`;
-    case 'halves':
-      return `linear-gradient(90deg, ${b} 50%, ${a} 50%)`;
-    case 'sash':
-      return `linear-gradient(55deg, ${a} 38%, ${b} 38% 62%, ${a} 62%)`;
-    case 'chevron':
-      return `linear-gradient(${a},${a}) 0 0/100% 100%, conic-gradient(from 135deg at 50% 58%, ${b} 0 90deg, ${a} 90deg)`;
-    case 'sides':
-      return `linear-gradient(90deg, ${b} 0 18%, ${c} 18% 21%, ${a} 21% 79%, ${c} 79% 82%, ${b} 82%)`;
-    case 'shoulders':
-      return `linear-gradient(180deg, ${b} 0 30%, ${c} 30% 34%, ${a} 34%)`;
-    case 'fade':
-      return `linear-gradient(0deg, ${b}, ${a} 80%)`;
-    default:
-      return a;
-  }
-}
 
 /* ------------------------------------------------------------------ */
 /* App                                                                 */
@@ -1193,9 +1294,11 @@ class KitDesigner {
     const d = this.cfg.defaults || {};
     return {
       fit: 'men',
+      sport: 'soccer',
       kit: this.cfg.kitDefault || 'full',
-      sockStripes: true,
       pattern: 'stripes',
+      shortsPattern: 'panel',
+      sockPattern: 'bands',
       tonal: 'none',
       colors: {
         primary: d.primary || '#0E1B4D',
@@ -1203,7 +1306,9 @@ class KitDesigner {
         accent: d.accent || '#FFFFFF',
         sleeve: d.primary || '#0E1B4D',
         shorts: d.primary || '#0E1B4D',
+        shortsTrim: d.accent || '#FFFFFF',
         socks: d.primary || '#0E1B4D',
+        socksTrim: d.accent || '#FFFFFF',
         text: d.accent || '#FFFFFF',
         textOutline: d.primary || '#0E1B4D',
       },
@@ -1211,7 +1316,7 @@ class KitDesigner {
         { id: uid(), label: 'Team logo', zone: 'chest-left', size: 8.5, dx: 0, dy: 0, knockout: false },
         { id: uid(), label: 'Main sponsor', zone: 'front-main', size: 24, dx: 0, dy: 0, knockout: false },
       ],
-      text: { font: 'oswald', backName: true, backNumber: true, frontNumber: 'chest-right', shortsNumber: true, outline: true },
+      text: { font: 'oswald', backName: true, backNumber: true, frontNumber: 'none', shortsNumber: true, outline: true },
       preview: { name: 'Player', number: '10' },
       roster: [{ id: uid(), name: '', number: '', size: 'M' }],
       notes: '',
@@ -1223,10 +1328,9 @@ class KitDesigner {
     THREE = await import(new URL(url, document.baseURI).href);
     this.renderShell();
     this.viewer = new Viewer(this.stage);
-    const data = await loadKitData(new URL(this.root.dataset.modelUrl, document.baseURI).href);
-    this.kit = new Kit(data);
-    this.model = new KitModel(this.viewer, this.kit);
     await this.restore();
+    if (!this.modelUrl(this.state.sport)) this.state.sport = 'soccer';
+    await this.loadSport(this.state.sport);
     this.renderPanel();
     this.update(true);
     this.root.classList.add('is-ready');
@@ -1234,6 +1338,35 @@ class KitDesigner {
     if (document.fonts) {
       Promise.all(fonts.map((f) => document.fonts.load(f).catch(() => null))).then(() => this.update());
     }
+  }
+
+  modelUrl(sport) {
+    const models = this.cfg.models || {};
+    const url = models[sport] || (sport === 'soccer' ? this.root.dataset.modelUrl : '');
+    return url ? new URL(url, document.baseURI).href : '';
+  }
+
+  async loadSport(sport) {
+    const url = this.modelUrl(sport);
+    if (!url || url === this.loadedModel) return;
+    const data = await loadKitData(url);
+    this.kit = new Kit(data);
+    this.model = new KitModel(this.viewer, this.kit);
+    this.loadedModel = url;
+  }
+
+  async pickSport(sport) {
+    if (!this.modelUrl(sport) || sport === this.state.sport) return;
+    this.root.classList.add('is-loading');
+    try {
+      await this.loadSport(sport);
+      this.state.sport = sport;
+    } catch (e) {
+      console.error(e);
+    }
+    this.root.classList.remove('is-loading');
+    this.renderPanel();
+    this.update();
   }
 
   /* ---------- state ---------- */
@@ -1290,6 +1423,7 @@ class KitDesigner {
       const def = this.defaultState();
       this.state = Object.assign(def, state, { colors: Object.assign(def.colors, state.colors) });
       if (!KIT_LABEL[this.state.kit]) this.state.kit = def.kit;
+      if (!SPORTS.some((x) => x.id === this.state.sport)) this.state.sport = def.sport;
       for (const layer of this.state.layers) {
         const a = art && art[layer.id];
         if (!a) continue;
@@ -1503,13 +1637,15 @@ class KitDesigner {
             type: 'button',
             role: 'radio',
             'aria-checked': String(o.id === current),
-            class: 'fkd-tile' + (o.id === current ? ' is-active' : ''),
+            class: 'fkd-tile' + (o.id === current ? ' is-active' : '') + (o.disabled ? ' is-disabled' : ''),
+            disabled: o.disabled || undefined,
             onclick: () => onPick(o.id),
           },
           o.icon ? h('span', { class: 'fkd-tile__icon', html: o.icon }) : null,
           o.swatch ? h('span', { class: 'fkd-tile__swatch', style: { background: o.swatch } }) : null,
           o.sample ? h('span', { class: 'fkd-tile__sample', style: o.sampleStyle, text: o.sample }) : null,
-          h('span', { class: 'fkd-tile__label', text: o.label })
+          h('span', { class: 'fkd-tile__label', text: o.label }),
+          o.badge ? h('span', { class: 'fkd-tile__badge', text: o.badge }) : null
         )
       )
     );
@@ -1521,7 +1657,20 @@ class KitDesigner {
       'div',
       { class: 'fkd-pane' },
       this.field(
-        '1. Choose your kit',
+        '1. Choose your sport',
+        this.tiles(
+          'Sport',
+          SPORTS.map((x) => ({ ...x, disabled: !this.modelUrl(x.id), badge: this.modelUrl(x.id) ? '' : 'Coming soon' })),
+          st.sport,
+          (v) => this.pickSport(v),
+          'fkd-tiles--compact fkd-tiles--sports'
+        ),
+        SPORTS.some((x) => !this.modelUrl(x.id))
+          ? h('p', { class: 'fkd-note', text: 'More sports are on the way. Need one now? Contact us for a quote.' })
+          : null
+      ),
+      this.field(
+        '2. Choose your kit',
         this.tiles(
           'Kit',
           [
@@ -1535,7 +1684,7 @@ class KitDesigner {
         )
       ),
       this.field(
-        '2. Choose the fit',
+        '3. Choose the fit',
         this.tiles(
           'Fit',
           Object.entries(FIT_LABEL).map(([id, label]) => ({ id, label })),
@@ -1591,37 +1740,40 @@ class KitDesigner {
   panel_colours() {
     const st = this.state;
     const c = st.colors;
+    const sub = (t) => h('h3', { class: 'fkd-subhead', text: t });
+    const patternTiles = (name, list, key, a, b, cc) =>
+      this.tiles(
+        name,
+        list.map((p) => ({ id: p.id, label: p.label, swatch: p.preview(a, b, cc) })),
+        st[key],
+        (v) => this.set(key, v, { rerender: true }),
+        'fkd-tiles--patterns'
+      );
     return h(
       'div',
       { class: 'fkd-pane' },
-      this.field(
-        'Pattern',
-        this.tiles(
-          'Pattern',
-          PATTERNS.map((p) => ({ ...p, swatch: patternPreview(p.id, c.primary, c.secondary, c.accent) })),
-          st.pattern,
-          (v) => this.set('pattern', v, { rerender: true }),
-          'fkd-tiles--patterns'
-        )
-      ),
+      sub('Jersey'),
+      this.field('Pattern', patternTiles('Jersey pattern', PATTERNS, 'pattern', c.primary, c.secondary, c.accent)),
       this.colourRow('Main colour', 'primary'),
       this.colourRow('Pattern colour', 'secondary'),
       this.colourRow('Trim (collar, cuffs, piping)', 'accent'),
       this.colourRow('Sleeves', 'sleeve'),
-      st.kit !== 'jersey' ? this.colourRow('Shorts', 'shorts') : null,
-      st.kit === 'full' ? this.colourRow('Socks', 'socks') : null,
-      st.kit === 'full'
-        ? h(
-            'label',
-            { class: 'fkd-check' },
-            h('input', { type: 'checkbox', checked: st.sockStripes, onchange: (e) => this.set('sockStripes', e.target.checked) }),
-            h('span', { text: 'Trim-colour bands on the socks' })
-          )
-        : null,
       this.field(
         'Tonal print',
         this.tiles('Tonal print', TONALS, st.tonal, (v) => this.set('tonal', v, { rerender: true }), 'fkd-tiles--compact')
-      )
+      ),
+      st.kit !== 'jersey' ? sub('Shorts') : null,
+      st.kit !== 'jersey'
+        ? this.field('Design', patternTiles('Shorts design', SHORTS_PATTERNS, 'shortsPattern', c.shorts, c.shortsTrim))
+        : null,
+      st.kit !== 'jersey' ? this.colourRow('Shorts colour', 'shorts') : null,
+      st.kit !== 'jersey' ? this.colourRow('Shorts trim (stripes, leg hems)', 'shortsTrim') : null,
+      st.kit === 'full' ? sub('Socks') : null,
+      st.kit === 'full'
+        ? this.field('Design', patternTiles('Socks design', SOCK_PATTERNS, 'sockPattern', c.socks, c.socksTrim))
+        : null,
+      st.kit === 'full' ? this.colourRow('Socks colour', 'socks') : null,
+      st.kit === 'full' ? this.colourRow('Socks trim (bands, top cuff)', 'socksTrim') : null
     );
   }
 
@@ -2008,11 +2160,19 @@ class KitDesigner {
 
   summaryLines() {
     const st = this.state;
+    const label = (list, id) => (list.find((x) => x.id === id) || { label: id }).label;
     const c = st.colors;
     const pat = PATTERNS.find((p) => p.id === st.pattern);
     return {
+      Sport: label(SPORTS, st.sport),
       Style: `${KIT_LABEL[st.kit]}, ${FIT_LABEL[st.fit]}, short sleeve crew neck`,
-      Colours: `${pat ? pat.label : st.pattern} · main ${c.primary} · pattern ${c.secondary} · trim ${c.accent} · sleeves ${c.sleeve}${st.kit !== 'jersey' ? ` · shorts ${c.shorts}` : ''}${st.kit === 'full' ? ` · socks ${c.socks}${st.sockStripes ? ' with trim bands' : ''}` : ''}${st.tonal !== 'none' ? ` · tonal ${st.tonal}` : ''}`,
+      Colours: [
+        `Jersey: ${pat ? pat.label : st.pattern}, main ${c.primary}, pattern ${c.secondary}, trim ${c.accent}, sleeves ${c.sleeve}${st.tonal !== 'none' ? `, tonal ${st.tonal}` : ''}`,
+        st.kit !== 'jersey' && `Shorts: ${label(SHORTS_PATTERNS, st.shortsPattern)}, ${c.shorts}, trim ${c.shortsTrim}`,
+        st.kit === 'full' && `Socks: ${label(SOCK_PATTERNS, st.sockPattern)}, ${c.socks}, trim ${c.socksTrim}`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
       Lettering: `${fontById(st.text.font).label} font · ${c.text}${st.text.outline ? ` outline ${c.textOutline}` : ''} · ${[
         st.text.backName && 'name on back',
         st.text.backNumber && 'number on back',
@@ -2097,8 +2257,10 @@ class KitDesigner {
       const common = { 'Design ID': this.designId, ...lines };
       if (st.notes) common.Notes = st.notes;
       common._design = JSON.stringify({
+        sport: st.sport,
         kit: st.kit,
-        sockStripes: st.sockStripes,
+        shortsPattern: st.shortsPattern,
+        sockPattern: st.sockPattern,
         fit: st.fit,
         pattern: st.pattern,
         tonal: st.tonal,
@@ -2196,4 +2358,4 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 else bootAll();
 document.addEventListener('shopify:section:load', bootAll);
 
-export { KitDesigner, ZONES, PATTERNS };
+export { KitDesigner, ZONES, PATTERNS, SHORTS_PATTERNS, SOCK_PATTERNS, SPORTS };

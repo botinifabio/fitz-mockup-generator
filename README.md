@@ -4,8 +4,8 @@ A 3D kit designer for the FITZ Shopify store. Customers design their own team un
 
 ## What customers can do
 
-1. **Style**: jersey only, jersey + shorts, or full kit with socks; Men / Women / Kids fit. The 3D preview uses the licensed *Soccer Outfit Kit 01* model (short-sleeve crew neck).
-2. **Colours**: 10 patterns (solid, stripes, pinstripe, hoops, halves, sash, chevron, side panels, shoulders, fade), main / pattern / trim / sleeve / shorts colours, optional tonal print.
+1. **Style**: sport (Soccer now; AFL, rugby league, rugby union, netball, basketball, cricket, volleyball and touch football show as *Coming soon* until their 3D model URL is set in the section), jersey only, jersey + shorts, or full kit with socks; Men / Women / Kids fit. The 3D preview uses the licensed *Soccer Outfit Kit 01* model (short-sleeve crew neck).
+2. **Colours**: 16 jersey patterns (solid, stripes, pinstripe, twin stripes, hoops, thin hoops, chest band, halves, quarters, checks, sash, diagonal, chevron, side panels, shoulders, fade), main / pattern / trim / sleeve colours and an optional tonal print. Shorts have their own design (plain, side panel, side stripe, twin stripes, leg band, halves) with colour and trim colour; socks too (plain, two bands, wide band, hoops, contrast foot).
 3. **Logos**: upload team logo, sponsors and other artwork (PNG, JPG, SVG, WEBP) and place them on 11 zones (chest, front sponsor, back, sleeves, shorts), with size and position sliders and an optional white-background remover.
 4. **Names**: 5 lettering styles, colours, outline, and where to print (back name, back number, front number, shorts number).
 5. **Order**: team roster (name, number, size per player), notes, download a design proof, add everything to the cart.
@@ -47,3 +47,12 @@ npm install
 npm run build   # src -> theme/assets (minified)
 npm run demo    # local preview
 ```
+
+## Adding patterns
+
+Patterns live in three lists at the top of `src/fitz-kit-designer.js`: `PATTERNS` (jersey), `SHORTS_PATTERNS` and `SOCK_PATTERNS`.
+Each entry has an `id`, a `label`, a `preview()` that returns the CSS background for its picker tile, and a `draw()` that paints it in centimetres on the garment (X across the body, Y up from the ground). Add an entry, run `npm run build` and upload `theme/assets/fitz-kit-designer.js`.
+
+## Adding a sport
+
+Convert the sport's 3D model with `tools/build_kit.py` (its panel rules are written for the soccer kit and need adjusting per model), upload the `.bin` to Settings > Files, and paste its URL into that sport's field in the section settings. The sport then becomes selectable.
