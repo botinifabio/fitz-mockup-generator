@@ -4,10 +4,10 @@ A 3D kit designer for the FITZ Shopify store. Customers design their own team un
 
 ## What customers can do
 
-1. **Style**: sport (Soccer now; AFL, rugby league, rugby union, netball, basketball, cricket, volleyball and touch football show as *Coming soon* until their 3D model URL is set in the section), jersey only, jersey + shorts, or full kit with socks; Men / Women / Kids fit. The 3D preview uses the licensed *Soccer Outfit Kit 01* model (short-sleeve crew neck).
+1. **Style**: sport (Soccer now; AFL, rugby league, rugby union, netball, basketball, cricket, volleyball and touch football show as *Coming soon* until their 3D model URL is set in the section), jersey only, jersey + shorts, or full kit with socks; round neck, V-neck or polo collar (the V reshapes the model's neckline, the polo adds a fold-down collar and a button placket); Men / Women / Kids fit. The 3D preview uses the licensed *Soccer Outfit Kit 01* model.
 2. **Colours**: 16 jersey patterns (solid, stripes, pinstripe, twin stripes, hoops, thin hoops, chest band, halves, quarters, checks, sash, diagonal, chevron, side panels, shoulders, fade), main / pattern / trim / sleeve colours and an optional tonal print. Shorts have their own design (plain, side panel, side stripe, twin stripes, leg band, halves) with colour and trim colour; socks too (plain, two bands, wide band, hoops, contrast foot).
 3. **Logos**: upload team logo, sponsors and other artwork (PNG, JPG, SVG, WEBP) and place them on 11 zones (chest, front sponsor, back, sleeves, shorts), with size and position sliders and an optional white-background remover.
-4. **Names**: 5 lettering styles, colours, outline, and where to print (back name, back number, front number, shorts number).
+4. **Names**: 24 Google Fonts (listed in `FONTS`, loaded only when used), colours, outline, and where to print (back name, back number, front number, shorts number).
 5. **Order**: team roster (name, number, size per player), notes, download a design proof, add everything to the cart.
 
 The 3D preview rotates by drag, zooms by scroll or pinch, and jumps to front / side / back views. The design is saved in the browser so customers don't lose work.

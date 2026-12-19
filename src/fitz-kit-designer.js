@@ -28,12 +28,39 @@ const PALETTE = [
   ['Grey', '#8C939D'], ['Charcoal', '#33373D'],
 ];
 
+// Lettering fonts, all from Google Fonts. g is the family spec for the css2 API.
 const FONTS = [
-  { id: 'oswald', label: 'Classic', family: '"Oswald", Impact, sans-serif', weight: 700 },
-  { id: 'bebas', label: 'Modern', family: '"Bebas Neue", Impact, sans-serif', weight: 400 },
-  { id: 'teko', label: 'Tech', family: '"Teko", Impact, sans-serif', weight: 600 },
-  { id: 'graduate', label: 'College', family: '"Graduate", Georgia, serif', weight: 400 },
-  { id: 'russo', label: 'Sport', family: '"Russo One", Arial Black, sans-serif', weight: 400 },
+  { id: 'oswald', label: 'Oswald', g: 'Oswald:wght@700', family: '"Oswald", Impact, sans-serif', weight: 700 },
+  { id: 'bebas', label: 'Bebas Neue', g: 'Bebas+Neue', family: '"Bebas Neue", Impact, sans-serif', weight: 400 },
+  { id: 'anton', label: 'Anton', g: 'Anton', family: '"Anton", Impact, sans-serif', weight: 400 },
+  { id: 'teko', label: 'Teko', g: 'Teko:wght@600', family: '"Teko", Impact, sans-serif', weight: 600 },
+  { id: 'barlow', label: 'Barlow Condensed', g: 'Barlow+Condensed:wght@700', family: '"Barlow Condensed", Impact, sans-serif', weight: 700 },
+  { id: 'saira', label: 'Saira Condensed', g: 'Saira+Extra+Condensed:wght@800', family: '"Saira Extra Condensed", Impact, sans-serif', weight: 800 },
+  { id: 'bigshoulders', label: 'Big Shoulders', g: 'Big+Shoulders+Display:wght@900', family: '"Big Shoulders Display", Impact, sans-serif', weight: 900 },
+  { id: 'staatliches', label: 'Staatliches', g: 'Staatliches', family: '"Staatliches", Impact, sans-serif', weight: 400 },
+  { id: 'jersey', label: 'Jersey 10', g: 'Jersey+10', family: '"Jersey 10", Impact, sans-serif', weight: 400 },
+  { id: 'graduate', label: 'Graduate', g: 'Graduate', family: '"Graduate", Georgia, serif', weight: 400 },
+  { id: 'alfa', label: 'Alfa Slab', g: 'Alfa+Slab+One', family: '"Alfa Slab One", Georgia, serif', weight: 400 },
+  { id: 'bowlby', label: 'Bowlby One', g: 'Bowlby+One+SC', family: '"Bowlby One SC", Arial Black, sans-serif', weight: 400 },
+  { id: 'archivo', label: 'Archivo Black', g: 'Archivo+Black', family: '"Archivo Black", Arial Black, sans-serif', weight: 400 },
+  { id: 'kanit', label: 'Kanit', g: 'Kanit:wght@800', family: '"Kanit", Arial Black, sans-serif', weight: 800 },
+  { id: 'russo', label: 'Russo One', g: 'Russo+One', family: '"Russo One", Arial Black, sans-serif', weight: 400 },
+  { id: 'changa', label: 'Changa One', g: 'Changa+One', family: '"Changa One", Arial Black, sans-serif', weight: 400 },
+  { id: 'squada', label: 'Squada One', g: 'Squada+One', family: '"Squada One", Impact, sans-serif', weight: 400 },
+  { id: 'chakra', label: 'Chakra Petch', g: 'Chakra+Petch:wght@700', family: '"Chakra Petch", Arial Black, sans-serif', weight: 700 },
+  { id: 'orbitron', label: 'Orbitron', g: 'Orbitron:wght@800', family: '"Orbitron", Arial Black, sans-serif', weight: 800 },
+  { id: 'audiowide', label: 'Audiowide', g: 'Audiowide', family: '"Audiowide", Arial Black, sans-serif', weight: 400 },
+  { id: 'racing', label: 'Racing Sans', g: 'Racing+Sans+One', family: '"Racing Sans One", Arial Black, sans-serif', weight: 400 },
+  { id: 'bungee', label: 'Bungee', g: 'Bungee', family: '"Bungee", Arial Black, sans-serif', weight: 400 },
+  { id: 'blackops', label: 'Black Ops', g: 'Black+Ops+One', family: '"Black Ops One", Arial Black, sans-serif', weight: 400 },
+  { id: 'stencil', label: 'Saira Stencil', g: 'Saira+Stencil+One', family: '"Saira Stencil One", Arial Black, sans-serif', weight: 400 },
+];
+const FONTS_CSS = 'https://fonts.googleapis.com/css2?' + FONTS.map((f) => 'family=' + f.g).join('&') + '&display=swap';
+
+const COLLARS = [
+  { id: 'round', label: 'Round neck', icon: 'crew' },
+  { id: 'v', label: 'V-neck', icon: 'vneck' },
+  { id: 'polo', label: 'Polo collar', icon: 'polo' },
 ];
 
 /*
@@ -418,6 +445,172 @@ class Kit {
     this.raycaster = new THREE.Raycaster();
     this.cache = new Map();
     this.measure();
+    this.neckStyle = 'round';
+    this.prepareNeck();
+  }
+
+  // Neck geometry: the collar ring, and a height field of the front panel
+  // so reshaped vertices can slide down the chest surface.
+  prepareNeck() {
+    const m = this.meshes[0];
+    const P = m.pos;
+    this.pos0 = P.slice();
+    let n = 0, sx = 0, zmin = Infinity, zmax = -Infinity;
+    const collar = [];
+    for (let i = 0; i < P.length / 3; i++) {
+      const part = this.islands[m.island[i]].part;
+      if (part !== 'collar') continue;
+      collar.push(i);
+      sx += P[i * 3];
+      n++;
+      zmin = Math.min(zmin, P[i * 3 + 2]);
+      zmax = Math.max(zmax, P[i * 3 + 2]);
+    }
+    if (!n) return;
+    const cx = sx / n;
+    const cz = (zmin + zmax) / 2;
+    // top edge of the collar band, per angle (0 = front)
+    const B = 72;
+    const top = Array.from({ length: B }, () => null);
+    for (const i of collar) {
+      const x = P[i * 3] - cx, y = P[i * 3 + 1], z = P[i * 3 + 2] - cz;
+      const b = Math.floor(((Math.atan2(x, z) + TAU) % TAU) / TAU * B) % B;
+      const r = Math.hypot(x, z);
+      if (!top[b] || y > top[b].y + 0.4) top[b] = { y, r };
+      else if (y > top[b].y - 0.4) top[b] = { y: Math.max(y, top[b].y), r: Math.max(r, top[b].r) };
+    }
+    for (let b = 0; b < B; b++) {
+      if (top[b]) continue;
+      let l = b, r = b;
+      while (!top[(l + B) % B]) l--;
+      while (!top[r % B]) r++;
+      const A = top[(l + B) % B], C = top[r % B], t = (b - l) / (r - l);
+      top[b] = { y: A.y + (C.y - A.y) * t, r: A.r + (C.r - A.r) * t };
+    }
+    // smooth the ring so the collar built on it has a clean edge
+    for (let pass = 0; pass < 3; pass++) {
+      const src = top.map((t) => ({ ...t }));
+      for (let b = 0; b < B; b++) {
+        let y = 0, r = 0;
+        for (let k = -3; k <= 3; k++) {
+          y += src[(b + k + B) % B].y;
+          r += src[(b + k + B) % B].r;
+        }
+        top[b] = { y: y / 7, r: r / 7 };
+      }
+    }
+    this.neck = { cx, cz, top, B };
+    // front panel height field: outermost z per 1 cm cell
+    const H = new Map();
+    for (let i = 0; i < P.length / 3; i++) {
+      const part = this.islands[m.island[i]].part;
+      if (part !== 'front' && part !== 'collar') continue;
+      const key = Math.round(P[i * 3]) + ',' + Math.round(P[i * 3 + 1]);
+      const z = P[i * 3 + 2];
+      if (!H.has(key) || z > H.get(key)) H.set(key, z);
+    }
+    this.heightField = H;
+  }
+
+  frontZ(x, y) {
+    const H = this.heightField;
+    const x0 = Math.floor(x), y0 = Math.floor(y);
+    let acc = 0, w = 0;
+    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const v = H.get(x0 + dx + ',' + (y0 + dy));
+      if (v === undefined) continue;
+      const wt = (1 - Math.abs(x - x0 - dx)) * (1 - Math.abs(y - y0 - dy)) + 1e-3;
+      acc += v * wt;
+      w += wt;
+    }
+    if (w) return acc / w;
+    for (let r = 1; r < 4; r++) for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r]]) {
+      const v = H.get(Math.round(x) + dx + ',' + (Math.round(y) + dy));
+      if (v !== undefined) return v;
+    }
+    return null;
+  }
+
+  setNeck(style) {
+    if (!this.neck || style === this.neckStyle) return;
+    this.neckStyle = style;
+    const m = this.meshes[0];
+    const P = m.pos;
+    P.set(this.pos0);
+    if (style === 'v') {
+      const { cz } = this.neck;
+      const D = 10; // depth of the V below the round neckline
+      const W = 7.6; // half width of the neck opening
+      const F = 7; // fabric below the neckline that eases into the V
+      for (let i = 0; i < P.length / 3; i++) {
+        const part = this.islands[m.island[i]].part;
+        if (part !== 'front' && part !== 'collar') continue;
+        const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+        if (z < cz + 1) continue;
+        const d = D * Math.max(0, 1 - Math.abs(x) / W);
+        if (d <= 0) continue;
+        const neckY = this.neckFront + (x * x) / 26;
+        let y2;
+        if (y >= neckY) y2 = y - d;
+        else if (y > neckY - d - F) {
+          // squeeze [neckY-d-F, neckY] into [neckY-d-F, neckY-d]
+          const lo = neckY - d - F;
+          y2 = lo + ((y - lo) * F) / (d + F);
+        } else continue;
+        const h0 = this.frontZ(x, Math.min(y, neckY - 0.5));
+        const h1 = this.frontZ(x, y2);
+        P[i * 3 + 1] = y2;
+        if (h0 !== null && h1 !== null) P[i * 3 + 2] = z + (h1 - h0);
+      }
+    }
+    m.geo.getAttribute('position').needsUpdate = true;
+    m.geo.computeBoundingSphere();
+    this.cache.clear();
+    for (const isl of this.islands) isl._frame = undefined;
+  }
+
+  // A fold-down polo collar built on top of the round collar band (cm).
+  poloCollarGeometry() {
+    if (!this.neck) return null;
+    const { cx, cz, top, B } = this.neck;
+    const gap = 0.2; // radians left open at the front
+    const N = 120;
+    const rows = 4;
+    const pos = [];
+    const idx = [];
+    const sampleTop = (phi) => {
+      const f = (((phi + TAU) % TAU) / TAU) * B;
+      const b0 = Math.floor(f) % B, b1 = (b0 + 1) % B, t = f - Math.floor(f);
+      return { y: top[b0].y + (top[b1].y - top[b0].y) * t, r: top[b0].r + (top[b1].r - top[b0].r) * t };
+    };
+    for (let j = 0; j <= N; j++) {
+      const phi = gap + ((TAU - 2 * gap) * j) / N;
+      const { y, r } = sampleTop(phi);
+      const ox = Math.sin(phi), oz = Math.cos(phi);
+      const front = Math.pow((Math.cos(phi) + 1) / 2, 4); // 1 at the front
+      const w = 3.4 + 2.8 * front; // collar depth, longer points at the front
+      // section: inside band top -> fold -> outer edge resting on the shoulders
+      const prof = [
+        [-0.1, -0.2],
+        [0.45, 0.75],
+        [0.8 + w * 0.4, 0.45 - w * 0.4],
+        [0.9 + w * 0.8, 0.2 - w * 0.68],
+      ];
+      for (let k = 0; k < rows; k++) {
+        const [o, dy] = prof[k];
+        pos.push(cx + ox * (r + o), y + dy, cz + oz * (r + o));
+      }
+    }
+    for (let j = 0; j < N; j++)
+      for (let k = 0; k < rows - 1; k++) {
+        const a = j * rows + k, b = a + rows;
+        idx.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
   }
 
   // Cast a ray at the model and return a local print frame at the hit:
@@ -718,6 +911,21 @@ class Painter {
     if (part.startsWith('shorts') && part !== 'shortsHem') {
       ctx.fillStyle = col.shortsTrim;
       (SHORTS_PATTERNS.find((x) => x.id === st.shortsPattern) || SHORTS_PATTERNS[0]).draw(g);
+    }
+    if (front && st.collar === 'polo') {
+      // button placket below the collar
+      const t = k.neckFront + 1.5;
+      const b = k.neckFront - 12;
+      ctx.fillStyle = col.accent;
+      R(-1.9, b, -1.55, t);
+      R(1.55, b, 1.9, t);
+      R(-1.9, b, 1.9, b + 0.35);
+      ctx.fillStyle = luminance(col.primary) > 0.5 ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.55)';
+      for (const y of [b + 3.2, b + 7.4]) {
+        ctx.beginPath();
+        ctx.arc(0, y, 0.55, 0, TAU);
+        ctx.fill();
+      }
     }
     if (part === 'sockL' || part === 'sockR') {
       ctx.fillStyle = col.socksTrim;
@@ -1128,15 +1336,37 @@ class KitModel {
         group.add(mesh);
       }
     });
+    const pg = kit.poloCollarGeometry();
+    if (pg) {
+      this.poloMat = new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        normalMap: (() => {
+          const t = new THREE.CanvasTexture(knit);
+          t.wrapS = t.wrapT = THREE.RepeatWrapping;
+          return t;
+        })(),
+        normalScale: new THREE.Vector2(0.3, 0.3),
+        roughness: 0.85,
+        sheen: 0.5,
+        sheenRoughness: 0.7,
+        sheenColor: new THREE.Color(0.35, 0.35, 0.35),
+        side: THREE.DoubleSide,
+      });
+      this.polo = new THREE.Mesh(pg, this.poloMat);
+      this.polo.visible = false;
+      group.add(this.polo);
+    }
     this.group = group;
     this.kitKey = null;
     viewer.setModel(group);
   }
 
   build(st) {
-    const key = st.kit;
+    const key = st.kit + '|' + st.collar;
     if (key === this.kitKey) return false;
     this.kitKey = key;
+    this.kit.setNeck(st.collar === 'v' ? 'v' : 'round');
+    if (this.polo) this.polo.visible = st.collar === 'polo';
     for (const m of this.parts.shorts) m.visible = st.kit !== 'jersey';
     for (const m of this.parts.socks) m.visible = st.kit === 'full';
     this.viewer.refit();
@@ -1144,6 +1374,7 @@ class KitModel {
   }
 
   paint(st, images) {
+    if (this.poloMat) this.poloMat.color.set(st.colors.accent).convertSRGBToLinear();
     this.painter.paint(st, images);
     for (const t of this.textures) t.needsUpdate = true;
     this.viewer.request();
@@ -1295,6 +1526,7 @@ class KitDesigner {
     return {
       fit: 'men',
       sport: 'soccer',
+      collar: 'round',
       kit: this.cfg.kitDefault || 'full',
       pattern: 'stripes',
       shortsPattern: 'panel',
@@ -1324,6 +1556,9 @@ class KitDesigner {
   }
 
   async init() {
+    if (!document.querySelector('link[data-fkd-fonts]')) {
+      document.head.appendChild(h('link', { rel: 'stylesheet', href: FONTS_CSS, 'data-fkd-fonts': '' }));
+    }
     const url = this.root.dataset.threeUrl;
     THREE = await import(new URL(url, document.baseURI).href);
     this.renderShell();
@@ -1334,10 +1569,14 @@ class KitDesigner {
     this.renderPanel();
     this.update(true);
     this.root.classList.add('is-ready');
-    const fonts = FONTS.map((f) => `${f.weight} 64px ${f.family}`);
-    if (document.fonts) {
-      Promise.all(fonts.map((f) => document.fonts.load(f).catch(() => null))).then(() => this.update());
-    }
+    this.loadFont(this.state.text.font);
+  }
+
+  // Font files download only when a font is used: here, or by its sample tile.
+  loadFont(id) {
+    const f = fontById(id);
+    if (!document.fonts) return;
+    document.fonts.load(`${f.weight} 64px ${f.family}`).then(() => this.update(), () => null);
   }
 
   modelUrl(sport) {
@@ -1424,6 +1663,8 @@ class KitDesigner {
       this.state = Object.assign(def, state, { colors: Object.assign(def.colors, state.colors) });
       if (!KIT_LABEL[this.state.kit]) this.state.kit = def.kit;
       if (!SPORTS.some((x) => x.id === this.state.sport)) this.state.sport = def.sport;
+      if (!COLLARS.some((x) => x.id === this.state.collar)) this.state.collar = def.collar;
+      if (!FONTS.some((x) => x.id === this.state.text.font)) this.state.text.font = def.text.font;
       for (const layer of this.state.layers) {
         const a = art && art[layer.id];
         if (!a) continue;
@@ -1684,7 +1925,17 @@ class KitDesigner {
         )
       ),
       this.field(
-        '3. Choose the fit',
+        '3. Choose the collar',
+        this.tiles(
+          'Collar',
+          COLLARS.map((x) => ({ id: x.id, label: x.label, icon: ICONS[x.icon] })),
+          st.collar,
+          (v) => this.set('collar', v, { rerender: true }),
+          'fkd-tiles--icons'
+        )
+      ),
+      this.field(
+        '4. Choose the fit',
         this.tiles(
           'Fit',
           Object.entries(FIT_LABEL).map(([id, label]) => ({ id, label })),
@@ -1692,7 +1943,7 @@ class KitDesigner {
           (v) => this.set('fit', v, { rerender: true }),
           'fkd-tiles--compact'
         ),
-        h('p', { class: 'fkd-note', text: 'Short-sleeve crew-neck jersey in performance mesh. Sizes are chosen per player in the last step.' })
+        h('p', { class: 'fkd-note', text: 'Short-sleeve jersey in performance mesh. Sizes are chosen per player in the last step.' })
       )
     );
   }
@@ -2007,7 +2258,10 @@ class KitDesigner {
           'Font',
           FONTS.map((f) => ({ id: f.id, label: f.label, sample: '10', sampleStyle: { fontFamily: f.family, fontWeight: f.weight } })),
           tx.font,
-          (v) => this.set('text.font', v, { rerender: true }),
+          (v) => {
+            this.set('text.font', v, { rerender: true });
+            this.loadFont(v);
+          },
           'fkd-tiles--fonts'
         )
       ),
@@ -2165,7 +2419,7 @@ class KitDesigner {
     const pat = PATTERNS.find((p) => p.id === st.pattern);
     return {
       Sport: label(SPORTS, st.sport),
-      Style: `${KIT_LABEL[st.kit]}, ${FIT_LABEL[st.fit]}, short sleeve crew neck`,
+      Style: `${KIT_LABEL[st.kit]}, ${FIT_LABEL[st.fit]}, short sleeve, ${label(COLLARS, st.collar).toLowerCase()}`,
       Colours: [
         `Jersey: ${pat ? pat.label : st.pattern}, main ${c.primary}, pattern ${c.secondary}, trim ${c.accent}, sleeves ${c.sleeve}${st.tonal !== 'none' ? `, tonal ${st.tonal}` : ''}`,
         st.kit !== 'jersey' && `Shorts: ${label(SHORTS_PATTERNS, st.shortsPattern)}, ${c.shorts}, trim ${c.shortsTrim}`,
@@ -2258,6 +2512,7 @@ class KitDesigner {
       if (st.notes) common.Notes = st.notes;
       common._design = JSON.stringify({
         sport: st.sport,
+        collar: st.collar,
         kit: st.kit,
         shortsPattern: st.shortsPattern,
         sockPattern: st.sockPattern,
