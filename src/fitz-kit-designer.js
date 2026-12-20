@@ -1767,7 +1767,7 @@ class KitDesigner {
         { id: uid(), label: 'Team logo', zone: 'chest-left', size: 8.5, dx: 0, dy: 0, knockout: false, tint: null },
         { id: uid(), label: 'Main sponsor', zone: 'front-main', size: 24, dx: 0, dy: 0, knockout: false, tint: null },
       ],
-      brand: { zone: 'chest-right', size: 7, dx: 0, dy: 0 },
+      brand: { zone: 'chest-right', size: 7, dx: 0, dy: 5 },
       text: {
         font: 'oswald', backName: true, backNumber: true, frontNumber: 'none', shortsNumber: true, outline: true,
         backNameSize: 6, backNumberSize: 22, shortsNumberSize: 7, frontNumberSize: 8.5,
@@ -1918,7 +1918,7 @@ class KitDesigner {
       if (!COLLARS.some((x) => x.id === this.state.collar)) this.state.collar = def.collar;
       const fresh = this.defaultState(); // def was merged with the saved state above
       this.state.patternMove = Object.assign(fresh.patternMove, state.patternMove);
-      this.state.brand = Object.assign(fresh.brand, state.brand, { zone: fresh.brand.zone });
+      this.state.brand = Object.assign(fresh.brand, state.brand, { zone: fresh.brand.zone, size: fresh.brand.size, dx: fresh.brand.dx, dy: fresh.brand.dy });
       // older saved designs may have artwork where the FITZ logo now sits
       for (const l of this.state.layers) {
         if (l.zone === this.state.brand.zone && !this.state.layers.some((o) => o.zone === 'chest-left')) l.zone = 'chest-left';
@@ -2359,8 +2359,7 @@ class KitDesigner {
         ? h(
             'div',
             { class: 'fkd-layer fkd-layer--brand' },
-            h('div', { class: 'fkd-layer__head' }, h('strong', { text: 'FITZ logo' }), h('span', { class: 'fkd-note', text: ZONES[st.brand.zone].label })),
-            this.slider('Size', 'brand.size', 4, 10, 0.5, ' cm'),
+            h('div', { class: 'fkd-layer__head' }, h('strong', { text: 'FITZ logo' }), h('span', { class: 'fkd-note', text: `${ZONES[st.brand.zone].label} · ${st.brand.size} cm` })),
             this.colourRow('FITZ logo colour', 'brand')
           )
         : null,
