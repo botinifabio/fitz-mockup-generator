@@ -64,6 +64,182 @@ const COLLARS = [
 ];
 
 /*
+ * All-over textures, drawn in the pattern (or trim) colour over a box in
+ * world centimetres: box = { x0, x1, y0, y1 } with y0 the bottom. Shared by
+ * jersey, shorts and socks so each texture is written once.
+ */
+function rng(seed) {
+  let t = seed >>> 0;
+  return () => {
+    t += 0x6d2b79f5;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const TEXTURES = {
+  zigzag(g, b) {
+    const c = g.ctx;
+    c.lineWidth = 1.1;
+    c.lineJoin = 'miter';
+    for (let y = b.y0 + 2; y < b.y1 + 4; y += 8) {
+      c.beginPath();
+      for (let x = b.x0 - 4, i = 0; x < b.x1 + 4; x += 3, i++) c.lineTo(x, y + (i % 2 ? 2.2 : -2.2));
+      c.stroke();
+    }
+  },
+  particles(g, b) {
+    const r = rng(7);
+    const c = g.ctx;
+    const h = b.y1 - b.y0;
+    for (let i = 0; i < (b.x1 - b.x0) * h * 0.22; i++) {
+      const x = b.x0 + r() * (b.x1 - b.x0);
+      const y = b.y0 + Math.pow(r(), 1.8) * h; // denser at the bottom
+      const rad = (0.25 + r() * 0.75) * (1 - (y - b.y0) / h * 0.6);
+      c.beginPath();
+      c.arc(x, y, rad, 0, TAU);
+      c.fill();
+    }
+  },
+  flakes(g, b) {
+    const r = rng(11);
+    const h = b.y1 - b.y0;
+    for (let i = 0; i < (b.x1 - b.x0) * h * 0.05; i++) {
+      const x = b.x0 + r() * (b.x1 - b.x0);
+      const y = b.y0 + Math.pow(r(), 1.4) * h;
+      const sz = (0.8 + r() * 2.2) * (1 - (y - b.y0) / h * 0.5);
+      const a = r() * TAU;
+      const pts = [0, 2.1, 4.2].map((o) => [x + Math.cos(a + o + r() * 0.6) * sz, y + Math.sin(a + o + r() * 0.6) * sz]);
+      g.poly(pts);
+    }
+  },
+  grid(g, b) {
+    for (let x = Math.floor(b.x0 / 5) * 5; x < b.x1; x += 5) g.R(x - 0.13, b.y0, x + 0.13, b.y1);
+    for (let y = Math.floor(b.y0 / 5) * 5; y < b.y1; y += 5) g.R(b.x0, y - 0.13, b.x1, y + 0.13);
+  },
+  squares(g, b) {
+    const s = 2.4;
+    const h = b.y1 - b.y0;
+    for (let y = b.y0; y < b.y1; y += s) {
+      const k = 0.92 * (1 - (y - b.y0) / h);
+      if (k < 0.08) continue;
+      const q = s * k;
+      for (let x = Math.floor(b.x0 / s) * s; x < b.x1; x += s) g.R(x + (s - q) / 2, y + (s - q) / 2, x + (s + q) / 2, y + (s + q) / 2);
+    }
+  },
+  honeycomb(g, b) {
+    const c = g.ctx;
+    const r = 2.4;
+    const hh = Math.sqrt(3) * r;
+    c.lineWidth = 0.4;
+    for (let y = b.y0 - hh, row = 0; y < b.y1 + hh; y += hh / 2, row++)
+      for (let x = b.x0 - 3 * r + (row % 2 ? 1.5 * r : 0); x < b.x1 + 3 * r; x += 3 * r) {
+        c.beginPath();
+        for (let q = 0; q < 6; q++) c.lineTo(x + r * Math.cos((q / 6) * TAU), y + r * Math.sin((q / 6) * TAU));
+        c.closePath();
+        c.stroke();
+      }
+  },
+  speed(g, b) {
+    const r = rng(5);
+    for (let y = b.y0; y < b.y1; y += 1.3) {
+      let x = b.x0 - r() * 10;
+      while (x < b.x1) {
+        const len = 2 + r() * 12;
+        if (r() < 0.55) g.R(x, y, x + len, y + 0.35);
+        x += len + 1 + r() * 6;
+      }
+    }
+  },
+  triangles(g, b) {
+    const r = rng(3);
+    const s = 4;
+    const hh = s * 0.866;
+    const h = b.y1 - b.y0;
+    for (let y = b.y0, row = 0; y < b.y1; y += hh, row++)
+      for (let x = b.x0 - s + (row % 2) * (s / 2); x < b.x1 + s; x += s / 2) {
+        const up = Math.round((x - b.x0) / (s / 2) + row) % 2 === 0;
+        if (r() > 0.85 - ((y - b.y0) / h) * 0.75) continue;
+        g.poly(up ? [[x, y], [x + s / 2, y + hh], [x - s / 2, y + hh]] : [[x - s / 2, y], [x + s / 2, y], [x, y + hh]]);
+      }
+  },
+  shatter(g, b) {
+    const r = rng(19);
+    const c = g.ctx;
+    for (let i = 0; i < (b.x1 - b.x0) * (b.y1 - b.y0) * 0.035; i++) {
+      let x = b.x0 + r() * (b.x1 - b.x0);
+      let y = b.y0 + r() * (b.y1 - b.y0);
+      let a = r() * TAU;
+      c.lineWidth = 0.12 + r() * 0.2;
+      c.beginPath();
+      c.moveTo(x, y);
+      for (let k = 0; k < 4; k++) {
+        a += (r() - 0.5) * 1.2;
+        const l = 1.5 + r() * 4;
+        x += Math.cos(a) * l;
+        y += Math.sin(a) * l;
+        c.lineTo(x, y);
+      }
+      c.stroke();
+    }
+  },
+  halftone(g, b) {
+    const s = 1.7;
+    const h = b.y1 - b.y0;
+    const c = g.ctx;
+    for (let y = b.y0, row = 0; y < b.y1; y += s, row++) {
+      const rad = s * 0.5 * (1 - (y - b.y0) / (h * 0.75));
+      if (rad < 0.06) continue;
+      for (let x = Math.floor(b.x0 / s) * s + (row % 2) * (s / 2); x < b.x1; x += s) {
+        c.beginPath();
+        c.arc(x, y, rad, 0, TAU);
+        c.fill();
+      }
+    }
+  },
+};
+const TEXTURE_LABELS = {
+  zigzag: 'Zig zag', particles: 'Particles', flakes: 'Flakes', grid: 'Grid', squares: 'Pixel fade',
+  honeycomb: 'Honeycomb', speed: 'Dashes', triangles: 'Triangles', shatter: 'Shatter', halftone: 'Halftone',
+};
+
+// Picker tile drawn with the same code as the garment.
+const swatchCache = new Map();
+function textureSwatch(id, a, b) {
+  const key = id + a + b;
+  if (swatchCache.has(key)) return swatchCache.get(key);
+  const W = 120, H = 104, sc = W / 30;
+  const c = makeCanvas(W, H);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = a;
+  ctx.fillRect(0, 0, W, H);
+  ctx.setTransform(sc, 0, 0, -sc, W / 2, H);
+  ctx.fillStyle = ctx.strokeStyle = b;
+  const g = {
+    ctx,
+    R: (x0, y0, x1, y1) => ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)),
+    poly: (pts) => {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.closePath();
+      ctx.fill();
+    },
+  };
+  TEXTURES[id](g, { x0: -15, x1: 15, y0: 0, y1: H / sc });
+  const url = `url(${c.toDataURL()}) center / cover`;
+  swatchCache.set(key, url);
+  return url;
+}
+const textureEntry = (id, box, sleeveBox) => ({
+  id: 'tx-' + id,
+  label: TEXTURE_LABELS[id],
+  preview: (a, b) => textureSwatch(id, a, b),
+  draw: (g) => TEXTURES[id](g, box(g)),
+  sleeves: sleeveBox ? (g) => TEXTURES[id](g, sleeveBox(g)) : undefined,
+});
+const TEXTURE_IDS = Object.keys(TEXTURE_LABELS);
+
+/*
  * Pattern registries. To add a pattern, add one entry:
  *   id, label, preview(a, b, c) -> CSS background for the picker tile,
  *   draw(g) -> paints the pattern in world centimetres (X across the body,
@@ -177,6 +353,9 @@ const PATTERNS = [
       g.R(-60, g.hem - 5, 60, 170);
     },
   },
+  ...TEXTURE_IDS.map((id) =>
+    textureEntry(id, (g) => ({ x0: -60, x1: 60, y0: g.hem - 5, y1: 170 }), (g) => ({ x0: -80, x1: 80, y0: g.hem - 5, y1: 170 }))
+  ),
 ];
 
 // Shorts: g = { ctx, R, col } with col.shortsTrim as the fill. Legs span y 62-106, outer seams near |x| 16.
@@ -207,6 +386,7 @@ const SHORTS_PATTERNS = [
     preview: (a, b) => `linear-gradient(90deg, ${a} 50%, ${b} 50%)`,
     draw: (g) => g.R(0, 40, 60, 110),
   },
+  ...TEXTURE_IDS.map((id) => textureEntry(id, () => ({ x0: -40, x1: 40, y0: 58, y1: 110 }))),
 ];
 
 // Socks: g = { ctx, R, col, top (top of the sock below the cuff) } with col.socksTrim as the fill.
@@ -232,6 +412,7 @@ const SOCK_PATTERNS = [
     preview: (a, b) => `linear-gradient(180deg, ${a} 0 70%, ${b} 70%)`,
     draw: (g) => g.R(-40, -5, 40, 13),
   },
+  ...TEXTURE_IDS.map((id) => textureEntry(id, (g) => ({ x0: -40, x1: 40, y0: -5, y1: g.top - 2 }))),
 ];
 
 // Sports. A sport becomes selectable once its 3D model URL is set in the theme section.
@@ -899,17 +1080,17 @@ class Painter {
     const g = { ctx, R, poly: (pts) => poly(pts, ctx.fillStyle), col, front, top, hem, mid: (top + hem) / 2 };
     const pat = PATTERNS.find((x) => x.id === st.pattern) || PATTERNS[0];
     if (body) {
-      ctx.fillStyle = col.secondary;
+      ctx.fillStyle = ctx.strokeStyle = col.secondary;
       pat.draw(g);
       this.paintTonal(ctx, col.primary, hem);
     }
     if ((part === 'sleeveL' || part === 'sleeveR') && pat.sleeves) {
-      ctx.fillStyle = col.secondary;
+      ctx.fillStyle = ctx.strokeStyle = col.secondary;
       g.hem = k.hemY + 1;
       pat.sleeves(g);
     }
     if (part.startsWith('shorts') && part !== 'shortsHem') {
-      ctx.fillStyle = col.shortsTrim;
+      ctx.fillStyle = ctx.strokeStyle = col.shortsTrim;
       (SHORTS_PATTERNS.find((x) => x.id === st.shortsPattern) || SHORTS_PATTERNS[0]).draw(g);
     }
     if (front && st.collar === 'polo') {
@@ -928,7 +1109,7 @@ class Painter {
       }
     }
     if (part === 'sockL' || part === 'sockR') {
-      ctx.fillStyle = col.socksTrim;
+      ctx.fillStyle = ctx.strokeStyle = col.socksTrim;
       g.top = k.sockTop;
       (SOCK_PATTERNS.find((x) => x.id === st.sockPattern) || SOCK_PATTERNS[0]).draw(g);
     }
