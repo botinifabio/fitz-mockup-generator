@@ -1916,13 +1916,14 @@ class KitDesigner {
       if (!KIT_LABEL[this.state.kit]) this.state.kit = def.kit;
       if (!SPORTS.some((x) => x.id === this.state.sport)) this.state.sport = def.sport;
       if (!COLLARS.some((x) => x.id === this.state.collar)) this.state.collar = def.collar;
-      this.state.patternMove = Object.assign(def.patternMove, state.patternMove);
-      this.state.brand = Object.assign(def.brand, state.brand);
+      const fresh = this.defaultState(); // def was merged with the saved state above
+      this.state.patternMove = Object.assign(fresh.patternMove, state.patternMove);
+      this.state.brand = Object.assign(fresh.brand, state.brand);
       // designs saved before the FITZ logo existed may have artwork in its spot
       for (const l of this.state.layers) {
         if (l.zone === this.state.brand.zone && !this.state.layers.some((o) => o.zone === 'chest-right')) l.zone = 'chest-right';
       }
-      this.state.text = Object.assign(def.text, state.text);
+      this.state.text = Object.assign(fresh.text, state.text);
       if (!FONTS.some((x) => x.id === this.state.text.font)) this.state.text.font = def.text.font;
       for (const layer of this.state.layers) {
         const a = art && art[layer.id];
