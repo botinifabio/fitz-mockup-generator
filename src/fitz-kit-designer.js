@@ -82,7 +82,7 @@ const TEXTURES = {
     const c = g.ctx;
     c.lineWidth = 1.1;
     c.lineJoin = 'miter';
-    for (let y = b.y0 + 2; y < b.y1 + 4; y += 8) {
+    for (let y = (b.lo ?? b.y0) + 2; y < b.y1 + 4; y += 8) {
       c.beginPath();
       for (let x = b.x0 - 4, i = 0; x < b.x1 + 4; x += 3, i++) c.lineTo(x, y + (i % 2 ? 2.2 : -2.2));
       c.stroke();
@@ -114,8 +114,8 @@ const TEXTURES = {
     }
   },
   grid(g, b) {
-    for (let x = Math.floor(b.x0 / 5) * 5; x < b.x1; x += 5) g.R(x - 0.13, b.y0, x + 0.13, b.y1);
-    for (let y = Math.floor(b.y0 / 5) * 5; y < b.y1; y += 5) g.R(b.x0, y - 0.13, b.x1, y + 0.13);
+    for (let x = Math.floor(b.x0 / 5) * 5; x < b.x1; x += 5) g.R(x - 0.13, (b.lo ?? b.y0), x + 0.13, b.y1);
+    for (let y = Math.floor((b.lo ?? b.y0) / 5) * 5; y < b.y1; y += 5) g.R(b.x0, y - 0.13, b.x1, y + 0.13);
   },
   squares(g, b) {
     const s = 2.4;
@@ -132,7 +132,7 @@ const TEXTURES = {
     const r = 2.4;
     const hh = Math.sqrt(3) * r;
     c.lineWidth = 0.4;
-    for (let y = b.y0 - hh, row = 0; y < b.y1 + hh; y += hh / 2, row++)
+    for (let y = (b.lo ?? b.y0) - hh, row = 0; y < b.y1 + hh; y += hh / 2, row++)
       for (let x = b.x0 - 3 * r + (row % 2 ? 1.5 * r : 0); x < b.x1 + 3 * r; x += 3 * r) {
         c.beginPath();
         for (let q = 0; q < 6; q++) c.lineTo(x + r * Math.cos((q / 6) * TAU), y + r * Math.sin((q / 6) * TAU));
@@ -142,7 +142,7 @@ const TEXTURES = {
   },
   speed(g, b) {
     const r = rng(5);
-    for (let y = b.y0; y < b.y1; y += 1.3) {
+    for (let y = (b.lo ?? b.y0); y < b.y1; y += 1.3) {
       let x = b.x0 - r() * 10;
       while (x < b.x1) {
         const len = 2 + r() * 12;
@@ -166,9 +166,9 @@ const TEXTURES = {
   shatter(g, b) {
     const r = rng(19);
     const c = g.ctx;
-    for (let i = 0; i < (b.x1 - b.x0) * (b.y1 - b.y0) * 0.035; i++) {
+    for (let i = 0; i < (b.x1 - b.x0) * (b.y1 - (b.lo ?? b.y0)) * 0.035; i++) {
       let x = b.x0 + r() * (b.x1 - b.x0);
-      let y = b.y0 + r() * (b.y1 - b.y0);
+      let y = (b.lo ?? b.y0) + r() * (b.y1 - (b.lo ?? b.y0));
       let a = r() * TAU;
       c.lineWidth = 0.12 + r() * 0.2;
       c.beginPath();
@@ -253,53 +253,53 @@ const PATTERNS = [
   {
     id: 'stripes', label: 'Stripes',
     preview: (a, b) => `repeating-linear-gradient(90deg, ${a} 0 8px, ${b} 8px 16px)`,
-    draw: (g) => { for (let x = -3.5 - 14 * 4; x < 60; x += 14) g.R(x, g.hem - 5, x + 7, 170); },
+    draw: (g) => { for (let x = -3.5 - 14 * Math.ceil(g.xw / 14); x < g.xw; x += 14) g.R(x, g.lo, x + 7, g.hi); },
   },
   {
     id: 'pinstripe', label: 'Pinstripe',
     preview: (a, b) => `repeating-linear-gradient(90deg, ${a} 0 6px, ${b} 6px 7px)`,
-    draw: (g) => { for (let x = -60; x <= 60; x += 3.2) g.R(x - 0.2, g.hem - 5, x + 0.2, 170); },
+    draw: (g) => { for (let x = -g.xw; x <= g.xw; x += 3.2) g.R(x - 0.2, g.lo, x + 0.2, g.hi); },
   },
   {
     id: 'twin', label: 'Twin stripes',
     preview: (a, b) => `linear-gradient(90deg, ${a} 0 34%, ${b} 34% 43%, ${a} 43% 57%, ${b} 57% 66%, ${a} 66%)`,
-    draw: (g) => { g.R(-7.5, g.hem - 5, -3.5, 170); g.R(3.5, g.hem - 5, 7.5, 170); },
+    draw: (g) => { g.R(-7.5, g.lo, -3.5, g.hi); g.R(3.5, g.lo, 7.5, g.hi); },
   },
   {
     id: 'hoops', label: 'Hoops',
     preview: (a, b) => `repeating-linear-gradient(0deg, ${a} 0 8px, ${b} 8px 16px)`,
-    draw: (g) => { for (let y = g.hem + 3; y < 170; y += 15) g.R(-60, y, 60, y + 7.5); },
-    sleeves: (g) => { for (let y = g.hem + 31; y < 170; y += 15) g.R(-80, y, 80, y + 7.5); },
+    draw: (g) => { for (let y = g.hem + 3 - 15 * 6; y < g.hi; y += 15) g.R(-g.xw, y, g.xw, y + 7.5); },
+    sleeves: (g) => { for (let y = g.hem + 31; y < g.hi; y += 15) g.R(-80, y, 80, y + 7.5); },
   },
   {
     id: 'pinhoops', label: 'Thin hoops',
     preview: (a, b) => `repeating-linear-gradient(0deg, ${a} 0 6px, ${b} 6px 8px)`,
-    draw: (g) => { for (let y = g.hem + 2; y < 170; y += 4) g.R(-60, y, 60, y + 0.9); },
-    sleeves: (g) => { for (let y = g.hem + 2; y < 170; y += 4) g.R(-80, y, 80, y + 0.9); },
+    draw: (g) => { for (let y = g.hem + 2 - 4 * 20; y < g.hi; y += 4) g.R(-g.xw, y, g.xw, y + 0.9); },
+    sleeves: (g) => { for (let y = g.hem + 2 - 4 * 20; y < g.hi; y += 4) g.R(-80, y, 80, y + 0.9); },
   },
   {
     id: 'band', label: 'Chest band',
     preview: (a, b) => `linear-gradient(180deg, ${a} 0 28%, ${b} 28% 46%, ${a} 46%)`,
-    draw: (g) => g.R(-60, g.top - 24, 60, g.top - 13),
+    draw: (g) => g.R(-g.xw, g.top - 24, g.xw, g.top - 13),
     sleeves: (g) => g.R(-80, g.top - 24, 80, g.top - 13),
   },
   {
     id: 'halves', label: 'Halves',
     preview: (a, b) => `linear-gradient(90deg, ${b} 50%, ${a} 50%)`,
-    draw: (g) => g.R(-60, g.hem - 5, 0, 170),
+    draw: (g) => g.R(-g.xw, g.lo, 0, g.hi),
   },
   {
     id: 'quarters', label: 'Quarters',
     preview: (a, b) => `conic-gradient(${a} 0 25%, ${b} 0 50%, ${a} 0 75%, ${b} 0)`,
-    draw: (g) => { g.R(-60, g.mid, 0, 170); g.R(0, g.hem - 5, 60, g.mid); },
+    draw: (g) => { g.R(-g.xw, g.mid, 0, g.hi); g.R(0, g.lo, g.xw, g.mid); },
   },
   {
     id: 'checks', label: 'Checks',
     preview: (a, b) => `repeating-conic-gradient(${a} 0 25%, ${b} 0 50%) 0 0 / 18px 18px`,
     draw: (g) => {
       const c = 9;
-      for (let y = g.hem - 5, r = 0; y < 170; y += c, r++)
-        for (let x = -63 + (r % 2) * c; x < 60; x += 2 * c) g.R(x, y, x + c, y + c);
+      for (let y = g.lo, r = 0; y < g.hi; y += c, r++)
+        for (let x = -Math.ceil(g.xw / 18) * 18 + (r % 2) * c; x < g.xw; x += 2 * c) g.R(x, y, x + c, y + c);
     },
   },
   {
@@ -313,34 +313,34 @@ const PATTERNS = [
     id: 'diagonal', label: 'Diagonal',
     preview: (a, b) => `repeating-linear-gradient(45deg, ${a} 0 7px, ${b} 7px 10px)`,
     draw: (g) => {
-      for (let x = -160; x < 60; x += 6) g.poly([[x, g.hem - 5], [x + 2, g.hem - 5], [x + 2 + 100, g.hem + 95], [x + 100, g.hem + 95]]);
+      for (let x = -g.xw - 100; x < g.xw; x += 6) g.poly([[x, g.lo], [x + 2, g.lo], [x + 2 + 100, g.hem + 95], [x + 100, g.hem + 95]]);
     },
   },
   {
     id: 'chevron', label: 'Chevron',
     preview: (a, b) => `linear-gradient(to top right, transparent 42%, ${b} 42% 58%, transparent 58%) 0 0 / 50% 70% no-repeat, linear-gradient(to top left, transparent 42%, ${b} 42% 58%, transparent 58%) 100% 0 / 50% 70% no-repeat, ${a}`,
-    draw: (g) => { if (g.front) g.poly([[-40, g.top - 8], [0, g.top - 26], [40, g.top - 8], [40, g.top - 15], [0, g.top - 33], [-40, g.top - 15]]); },
+    draw: (g) => { if (g.front) g.poly([[-40, g.top - 1], [0, g.top - 17], [40, g.top - 1], [40, g.top - 8], [0, g.top - 24], [-40, g.top - 8]]); },
   },
   {
     id: 'sides', label: 'Side panels',
     preview: (a, b, c) => `linear-gradient(90deg, ${b} 0 18%, ${c} 18% 21%, ${a} 21% 79%, ${c} 79% 82%, ${b} 82%)`,
     draw: (g) => {
-      g.R(-60, g.hem - 5, -13, 170);
-      g.R(13, g.hem - 5, 60, 170);
+      g.R(-g.xw, g.lo, -13, g.hi);
+      g.R(13, g.lo, g.xw, g.hi);
       g.ctx.fillStyle = g.col.accent;
-      g.R(-13.6, g.hem - 5, -13, 170);
-      g.R(13, g.hem - 5, 13.6, 170);
+      g.R(-13.6, g.lo, -13, g.hi);
+      g.R(13, g.lo, 13.6, g.hi);
     },
   },
   {
     id: 'shoulders', label: 'Shoulders',
     preview: (a, b, c) => `linear-gradient(180deg, ${b} 0 30%, ${c} 30% 34%, ${a} 34%)`,
     draw: (g) => {
-      g.R(-60, g.top - 12, 60, 170);
+      g.R(-g.xw, g.top - 12, g.xw, g.hi);
       g.ctx.fillStyle = g.col.accent;
-      g.R(-60, g.top - 12.7, 60, g.top - 12);
+      g.R(-g.xw, g.top - 12.7, g.xw, g.top - 12);
     },
-    sleeves: (g) => g.R(-80, 120, 80, 170),
+    sleeves: (g) => g.R(-80, 120, 80, g.hi),
   },
   {
     id: 'fade', label: 'Fade',
@@ -350,11 +350,11 @@ const PATTERNS = [
       gr.addColorStop(0, g.col.secondary);
       gr.addColorStop(1, g.col.secondary + '00');
       g.ctx.fillStyle = gr;
-      g.R(-60, g.hem - 5, 60, 170);
+      g.R(-g.xw, g.lo, g.xw, g.hi);
     },
   },
   ...TEXTURE_IDS.map((id) =>
-    textureEntry(id, (g) => ({ x0: -60, x1: 60, y0: g.hem - 5, y1: 170 }), (g) => ({ x0: -80, x1: 80, y0: g.hem - 5, y1: 170 }))
+    textureEntry(id, (g) => ({ x0: -g.xw, x1: g.xw, y0: g.hem - 5, y1: g.hi, lo: g.lo }), (g) => ({ x0: -80, x1: 80, y0: g.hem - 5, y1: g.hi, lo: g.lo }))
   ),
 ];
 
@@ -1067,7 +1067,6 @@ class Painter {
     const part = isl.part;
     const body = part === 'front' || part === 'back';
     const front = part === 'front';
-    const top = front ? k.neckFront : k.neckBack;
     const hem = k.hemY - 2;
     const R = (x0, y0, x1, y1) => ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
     const poly = (pts, fill) => {
@@ -1077,21 +1076,40 @@ class Painter {
       if (fill) ctx.fillStyle = fill;
       ctx.fill();
     };
-    const g = { ctx, R, poly: (pts) => poly(pts, ctx.fillStyle), col, front, top, hem, mid: (top + hem) / 2 };
+    const T = st.patternMove || { x: 0, y: 0, scale: 100 };
+    const top = k.neckFront; // one reference so front and back line up at the side seams
+    const inv = Math.max(1, 100 / T.scale);
+    const g = {
+      ctx, R, poly: (pts) => poly(pts, ctx.fillStyle), col, front, top, hem, mid: (top + hem) / 2,
+      xw: (60 + Math.abs(T.x)) * inv,
+      lo: hem - 5 - (40 + Math.abs(T.y)) * inv,
+      hi: 170 + (40 + Math.abs(T.y)) * inv,
+    };
+    // pattern colour at the chosen strength, moved and sized around the chest
+    const styled = (fill, opacity, fn, move) => {
+      ctx.save();
+      ctx.globalAlpha = (opacity ?? 100) / 100;
+      ctx.fillStyle = ctx.strokeStyle = fill;
+      if (move) {
+        ctx.translate(T.x, T.y + g.mid);
+        ctx.scale(T.scale / 100, T.scale / 100);
+        ctx.translate(0, -g.mid);
+      }
+      fn();
+      ctx.restore();
+    };
     const pat = PATTERNS.find((x) => x.id === st.pattern) || PATTERNS[0];
     if (body) {
-      ctx.fillStyle = ctx.strokeStyle = col.secondary;
-      pat.draw(g);
+      styled(col.secondary, st.patternOpacity, () => pat.draw(g), true);
       this.paintTonal(ctx, col.primary, hem);
     }
     if ((part === 'sleeveL' || part === 'sleeveR') && pat.sleeves) {
-      ctx.fillStyle = ctx.strokeStyle = col.secondary;
       g.hem = k.hemY + 1;
-      pat.sleeves(g);
+      styled(col.secondary, st.patternOpacity, () => pat.sleeves(g), true);
     }
     if (part.startsWith('shorts') && part !== 'shortsHem') {
-      ctx.fillStyle = ctx.strokeStyle = col.shortsTrim;
-      (SHORTS_PATTERNS.find((x) => x.id === st.shortsPattern) || SHORTS_PATTERNS[0]).draw(g);
+      const sp = SHORTS_PATTERNS.find((x) => x.id === st.shortsPattern) || SHORTS_PATTERNS[0];
+      styled(col.shortsTrim, st.shortsPatternOpacity, () => sp.draw(g));
     }
     if (front && st.collar === 'polo') {
       // button placket below the collar
@@ -1109,9 +1127,9 @@ class Painter {
       }
     }
     if (part === 'sockL' || part === 'sockR') {
-      ctx.fillStyle = ctx.strokeStyle = col.socksTrim;
       g.top = k.sockTop;
-      (SOCK_PATTERNS.find((x) => x.id === st.sockPattern) || SOCK_PATTERNS[0]).draw(g);
+      const kp = SOCK_PATTERNS.find((x) => x.id === st.sockPattern) || SOCK_PATTERNS[0];
+      styled(col.socksTrim, st.sockPatternOpacity, () => kp.draw(g));
     }
   }
 
@@ -1710,8 +1728,12 @@ class KitDesigner {
       collar: 'round',
       kit: this.cfg.kitDefault || 'full',
       pattern: 'stripes',
+      patternOpacity: 100,
+      patternMove: { x: 0, y: 0, scale: 100 },
       shortsPattern: 'panel',
+      shortsPatternOpacity: 100,
       sockPattern: 'bands',
+      sockPatternOpacity: 100,
       tonal: 'none',
       colors: {
         primary: d.primary || '#0E1B4D',
@@ -1845,6 +1867,7 @@ class KitDesigner {
       if (!KIT_LABEL[this.state.kit]) this.state.kit = def.kit;
       if (!SPORTS.some((x) => x.id === this.state.sport)) this.state.sport = def.sport;
       if (!COLLARS.some((x) => x.id === this.state.collar)) this.state.collar = def.collar;
+      this.state.patternMove = Object.assign(def.patternMove, state.patternMove);
       if (!FONTS.some((x) => x.id === this.state.text.font)) this.state.text.font = def.text.font;
       for (const layer of this.state.layers) {
         const a = art && art[layer.id];
@@ -2169,6 +2192,23 @@ class KitDesigner {
     return row;
   }
 
+  slider(label, path, min, max, step, unit) {
+    const get = () => path.split('.').reduce((o, k) => o[k], this.state);
+    const out = h('output', { text: get() + unit });
+    return h(
+      'label',
+      { class: 'fkd-range' },
+      h('span', { class: 'fkd-range__label' }, label, out),
+      h('input', {
+        type: 'range', min, max, step, value: get(),
+        oninput: (e) => {
+          this.set(path, Number(e.target.value));
+          out.textContent = e.target.value + unit;
+        },
+      })
+    );
+  }
+
   panel_colours() {
     const st = this.state;
     const c = st.colors;
@@ -2186,6 +2226,27 @@ class KitDesigner {
       { class: 'fkd-pane' },
       sub('Jersey'),
       this.field('Pattern', patternTiles('Jersey pattern', PATTERNS, 'pattern', c.primary, c.secondary, c.accent)),
+      st.pattern !== 'solid'
+        ? h(
+            'div',
+            { class: 'fkd-layer__grid fkd-pattern-move' },
+            this.slider('Pattern strength', 'patternOpacity', 10, 100, 5, '%'),
+            this.slider('Pattern size', 'patternMove.scale', 50, 160, 5, '%'),
+            this.slider('Move up / down', 'patternMove.y', -30, 30, 1, ' cm'),
+            this.slider('Move left / right', 'patternMove.x', -20, 20, 1, ' cm'),
+            h('button', {
+              type: 'button',
+              class: 'fkd-link',
+              text: 'Reset pattern position',
+              onclick: () => {
+                st.patternMove = { x: 0, y: 0, scale: 100 };
+                st.patternOpacity = 100;
+                this.renderPanel();
+                this.update();
+              },
+            })
+          )
+        : null,
       this.colourRow('Main colour', 'primary'),
       this.colourRow('Pattern colour', 'secondary'),
       this.colourRow('Trim (collar, cuffs, piping)', 'accent'),
@@ -2198,12 +2259,14 @@ class KitDesigner {
       st.kit !== 'jersey'
         ? this.field('Design', patternTiles('Shorts design', SHORTS_PATTERNS, 'shortsPattern', c.shorts, c.shortsTrim))
         : null,
+      st.kit !== 'jersey' && st.shortsPattern !== 'solid' ? this.slider('Design strength', 'shortsPatternOpacity', 10, 100, 5, '%') : null,
       st.kit !== 'jersey' ? this.colourRow('Shorts colour', 'shorts') : null,
       st.kit !== 'jersey' ? this.colourRow('Shorts trim (stripes, leg hems)', 'shortsTrim') : null,
       st.kit === 'full' ? sub('Socks') : null,
       st.kit === 'full'
         ? this.field('Design', patternTiles('Socks design', SOCK_PATTERNS, 'sockPattern', c.socks, c.socksTrim))
         : null,
+      st.kit === 'full' && st.sockPattern !== 'solid' ? this.slider('Design strength', 'sockPatternOpacity', 10, 100, 5, '%') : null,
       st.kit === 'full' ? this.colourRow('Socks colour', 'socks') : null,
       st.kit === 'full' ? this.colourRow('Socks trim (bands, top cuff)', 'socksTrim') : null
     );
@@ -2602,7 +2665,7 @@ class KitDesigner {
       Sport: label(SPORTS, st.sport),
       Style: `${KIT_LABEL[st.kit]}, ${FIT_LABEL[st.fit]}, short sleeve, ${label(COLLARS, st.collar).toLowerCase()}`,
       Colours: [
-        `Jersey: ${pat ? pat.label : st.pattern}, main ${c.primary}, pattern ${c.secondary}, trim ${c.accent}, sleeves ${c.sleeve}${st.tonal !== 'none' ? `, tonal ${st.tonal}` : ''}`,
+        `Jersey: ${pat ? pat.label : st.pattern}${st.pattern !== 'solid' && (st.patternOpacity !== 100 || st.patternMove.x || st.patternMove.y || st.patternMove.scale !== 100) ? ` (strength ${st.patternOpacity}%, size ${st.patternMove.scale}%, moved ${st.patternMove.x}/${st.patternMove.y} cm)` : ''}, main ${c.primary}, pattern ${c.secondary}, trim ${c.accent}, sleeves ${c.sleeve}${st.tonal !== 'none' ? `, tonal ${st.tonal}` : ''}`,
         st.kit !== 'jersey' && `Shorts: ${label(SHORTS_PATTERNS, st.shortsPattern)}, ${c.shorts}, trim ${c.shortsTrim}`,
         st.kit === 'full' && `Socks: ${label(SOCK_PATTERNS, st.sockPattern)}, ${c.socks}, trim ${c.socksTrim}`,
       ]
@@ -2697,6 +2760,10 @@ class KitDesigner {
         kit: st.kit,
         shortsPattern: st.shortsPattern,
         sockPattern: st.sockPattern,
+        patternOpacity: st.patternOpacity,
+        patternMove: st.patternMove,
+        shortsPatternOpacity: st.shortsPatternOpacity,
+        sockPatternOpacity: st.sockPatternOpacity,
         fit: st.fit,
         pattern: st.pattern,
         tonal: st.tonal,
