@@ -1002,29 +1002,37 @@ class Painter {
       const [wM, hM] = layerSize(layer, img);
       for (const f of this.zoneFrame(layer.zone, layer.dx, layer.dy)) addDecal(f, img, wM, hM);
     }
+    const brand = images.get('__brand');
+    if (brand && st.brand) {
+      const [wM, hM] = layerSize(st.brand, brand);
+      for (const f of this.zoneFrame(st.brand.zone, st.brand.dx || 0, st.brand.dy || 0)) addDecal(f, brand, wM, hM);
+    }
     const tx = st.text;
     const p = st.preview;
     const outline = tx.outline ? col.textOutline : null;
     if (tx.backName && p.name) {
       const c = textCanvas(p.name.toUpperCase(), tx.font, col.text, outline);
-      const hM = 6;
-      addDecal(k.frame([0, k.neckBack - 11, -90], [0, 0, 1], new Set(['back'])), c, Math.min((hM * c.width) / c.height, 30), hM);
+      const hM = tx.backNameSize || 6;
+      const wM = Math.min((hM * c.width) / c.height, 34);
+      addDecal(k.frame([0, k.neckBack - 8 - hM / 2, -90], [0, 0, 1], new Set(['back'])), c, wM, (wM * c.height) / c.width);
     }
     if (tx.backNumber && p.number !== '') {
       const c = textCanvas(String(p.number), tx.font, col.text, outline);
-      const hM = 22;
-      addDecal(k.frame([0, k.neckBack - 30, -90], [0, 0, 1], new Set(['back'])), c, Math.min((hM * c.width) / c.height, 32), hM);
+      const hM = tx.backNumberSize || 22;
+      const wM = Math.min((hM * c.width) / c.height, 34);
+      const nameGap = tx.backName && p.name ? 8 + (tx.backNameSize || 6) + 2 : 8;
+      addDecal(k.frame([0, k.neckBack - nameGap - hM / 2, -90], [0, 0, 1], new Set(['back'])), c, wM, (wM * c.height) / c.width);
     }
     if (tx.frontNumber !== 'none' && p.number !== '') {
       const c = textCanvas(String(p.number), tx.font, col.text, outline);
-      const hM = 8.5;
+      const hM = tx.frontNumberSize || 8.5;
       const x = tx.frontNumber === 'centre' ? 0 : -9.5;
       addDecal(k.frame([x, k.neckFront - 16, 90], [0, 0, -1], new Set(['front'])), c, (hM * c.width) / c.height, hM);
     }
     if (tx.shortsNumber && st.kit !== 'jersey' && p.number !== '') {
       const c = textCanvas(String(p.number), tx.font, col.text, outline);
-      const hM = 7;
-      addDecal(k.frame([10, 71, 90], [0, 0, -1], new Set(['shortsFL'])), c, (hM * c.width) / c.height, hM);
+      const hM = tx.shortsNumberSize || 7;
+      addDecal(k.frame([10, 67 + hM / 2, 90], [0, 0, -1], new Set(['shortsFL'])), c, (hM * c.width) / c.height, hM);
     }
 
     for (const m of k.meshes) {
@@ -1595,7 +1603,7 @@ function loadImage(src) {
 
 // Draw an image into a canvas (max 1600px) and optionally turn a white
 // background transparent.
-function prepareImage(img, knockout) {
+function prepareImage(img, knockout, tint) {
   const max = 1600;
   let w = img.naturalWidth || img.width || 800;
   let h = img.naturalHeight || img.height || 800;
@@ -1614,6 +1622,13 @@ function prepareImage(img, knockout) {
       else if (m > 215) a[i + 3] = Math.round(a[i + 3] * ((238 - m) / 23));
     }
     ctx.putImageData(d, 0, 0);
+  }
+  if (tint) {
+    // one-colour version: keep the artwork's shape, fill it with the colour
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = tint;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
   }
   return c;
 }
@@ -1746,12 +1761,17 @@ class KitDesigner {
         socksTrim: d.accent || '#FFFFFF',
         text: d.accent || '#FFFFFF',
         textOutline: d.primary || '#0E1B4D',
+        brand: '#FFFFFF',
       },
       layers: [
-        { id: uid(), label: 'Team logo', zone: 'chest-left', size: 8.5, dx: 0, dy: 0, knockout: false },
-        { id: uid(), label: 'Main sponsor', zone: 'front-main', size: 24, dx: 0, dy: 0, knockout: false },
+        { id: uid(), label: 'Team logo', zone: 'chest-right', size: 8.5, dx: 0, dy: 0, knockout: false, tint: null },
+        { id: uid(), label: 'Main sponsor', zone: 'front-main', size: 24, dx: 0, dy: 0, knockout: false, tint: null },
       ],
-      text: { font: 'oswald', backName: true, backNumber: true, frontNumber: 'none', shortsNumber: true, outline: true },
+      brand: { zone: 'chest-left', size: 7, dx: 0, dy: 0 },
+      text: {
+        font: 'oswald', backName: true, backNumber: true, frontNumber: 'none', shortsNumber: true, outline: true,
+        backNameSize: 6, backNumberSize: 22, shortsNumberSize: 7, frontNumberSize: 8.5,
+      },
       preview: { name: 'Player', number: '10' },
       roster: [{ id: uid(), name: '', number: '', size: 'M' }],
       notes: '',
@@ -1766,6 +1786,14 @@ class KitDesigner {
     THREE = await import(new URL(url, document.baseURI).href);
     this.renderShell();
     this.viewer = new Viewer(this.stage);
+    const brandUrl = this.root.dataset.brandLogo;
+    if (brandUrl) {
+      try {
+        this.brandSrc = await loadImage(new URL(brandUrl, document.baseURI).href);
+      } catch (e) {
+        console.warn('FITZ logo did not load', e);
+      }
+    }
     await this.restore();
     if (!this.modelUrl(this.state.sport)) this.state.sport = 'soccer';
     await this.loadSport(this.state.sport);
@@ -1829,9 +1857,30 @@ class KitDesigner {
     else this.refreshSummary();
   }
 
+  // Re-process artwork when its colour or background setting changed.
+  syncImages() {
+    this.imageKeys = this.imageKeys || new Map();
+    for (const layer of this.state.layers) {
+      const src = this.sources.get(layer.id);
+      if (!src) continue;
+      const key = layer.knockout + '|' + (layer.tint || '');
+      if (this.imageKeys.get(layer.id) === key && this.images.has(layer.id)) continue;
+      this.images.set(layer.id, prepareImage(src, layer.knockout, layer.tint));
+      this.imageKeys.set(layer.id, key);
+    }
+    if (this.brandSrc) {
+      const key = this.state.colors.brand;
+      if (this.imageKeys.get('__brand') !== key) {
+        this.images.set('__brand', prepareImage(this.brandSrc, false, key));
+        this.imageKeys.set('__brand', key);
+      }
+    }
+  }
+
   update() {
     cancelAnimationFrame(this.raf);
     this.raf = requestAnimationFrame(() => {
+      this.syncImages();
       this.model.build(this.state);
       this.model.paint(this.state, this.images);
       this.save();
@@ -1868,6 +1917,12 @@ class KitDesigner {
       if (!SPORTS.some((x) => x.id === this.state.sport)) this.state.sport = def.sport;
       if (!COLLARS.some((x) => x.id === this.state.collar)) this.state.collar = def.collar;
       this.state.patternMove = Object.assign(def.patternMove, state.patternMove);
+      this.state.brand = Object.assign(def.brand, state.brand);
+      // designs saved before the FITZ logo existed may have artwork in its spot
+      for (const l of this.state.layers) {
+        if (l.zone === this.state.brand.zone && !this.state.layers.some((o) => o.zone === 'chest-right')) l.zone = 'chest-right';
+      }
+      this.state.text = Object.assign(def.text, state.text);
       if (!FONTS.some((x) => x.id === this.state.text.font)) this.state.text.font = def.text.font;
       for (const layer of this.state.layers) {
         const a = art && art[layer.id];
@@ -1885,6 +1940,7 @@ class KitDesigner {
     this.images.clear();
     this.files.clear();
     this.sources.clear();
+    if (this.imageKeys) this.imageKeys.clear();
     this.state = this.defaultState();
     this.step = 0;
     this.renderPanel();
@@ -1899,7 +1955,8 @@ class KitDesigner {
     const img = await loadImage(url);
     this.sources.set(layer.id, img);
     this.files.set(layer.id, file);
-    this.images.set(layer.id, prepareImage(img, layer.knockout));
+    this.images.set(layer.id, prepareImage(img, layer.knockout, layer.tint));
+    (this.imageKeys = this.imageKeys || new Map()).set(layer.id, layer.knockout + '|' + (layer.tint || ''));
     if (!silent) this.update();
   }
 
@@ -2297,6 +2354,15 @@ class KitDesigner {
       'div',
       { class: 'fkd-pane' },
       h('p', { class: 'fkd-note', text: c.uploadNote || 'Upload your team logo, sponsors and any other artwork. PNG or SVG with a transparent background looks best. Left and right are as worn.' }),
+      this.brandSrc
+        ? h(
+            'div',
+            { class: 'fkd-layer fkd-layer--brand' },
+            h('div', { class: 'fkd-layer__head' }, h('strong', { text: 'FITZ logo' }), h('span', { class: 'fkd-note', text: 'Left chest' })),
+            this.slider('Size', 'brand.size', 4, 10, 0.5, ' cm'),
+            this.colourRow('FITZ logo colour', 'brand')
+          )
+        : null,
       list,
       st.layers.length < 10
         ? h(
@@ -2307,7 +2373,7 @@ class KitDesigner {
               onclick: () => {
                 const used = new Set(st.layers.map((l) => l.zone));
                 const zone = Object.keys(ZONES).find((z) => !used.has(z) && this.zoneAvailable(z)) || 'back-lower';
-                st.layers.push({ id: uid(), label: 'Graphic ' + (st.layers.length + 1), zone, size: ZONES[zone].size, dx: 0, dy: 0, knockout: false });
+                st.layers.push({ id: uid(), label: 'Graphic ' + (st.layers.length + 1), zone, size: ZONES[zone].size, dx: 0, dy: 0, knockout: false, tint: null });
                 this.renderPanel();
               },
             },
@@ -2459,11 +2525,56 @@ class KitDesigner {
           onchange: (e) => {
             layer.knockout = e.target.checked;
             const src = this.sources.get(layer.id);
-            if (src) this.images.set(layer.id, prepareImage(src, layer.knockout));
-            this.update();
+            if (src) this.update();
           },
         }),
         h('span', { text: 'Remove white background' })
+      ),
+      this.images.has(layer.id) ? this.tintRow(layer) : null
+    );
+  }
+
+  tintRow(layer) {
+    const pick = (v) => {
+      layer.tint = v;
+      this.renderPanel();
+      this.update();
+    };
+    const cur = (layer.tint || '').toUpperCase();
+    return h(
+      'div',
+      { class: 'fkd-colour' },
+      h('div', { class: 'fkd-colour__head' }, h('span', { class: 'fkd-field__label', text: 'Logo colour' }), h('span', { class: 'fkd-colour__hex', text: cur || 'Original colours' })),
+      h(
+        'div',
+        { class: 'fkd-swatches', role: 'radiogroup', 'aria-label': 'Logo colour' },
+        h('button', {
+          type: 'button',
+          role: 'radio',
+          'aria-checked': String(!cur),
+          class: 'fkd-swatch fkd-swatch--original' + (!cur ? ' is-active' : ''),
+          title: 'Original colours',
+          'aria-label': 'Original colours',
+          onclick: () => pick(null),
+        }),
+        PALETTE.map(([name, val]) =>
+          h('button', {
+            type: 'button',
+            role: 'radio',
+            'aria-checked': String(val.toUpperCase() === cur),
+            'aria-label': name,
+            title: name,
+            class: 'fkd-swatch' + (val.toUpperCase() === cur ? ' is-active' : ''),
+            style: { background: val },
+            onclick: () => pick(val),
+          })
+        ),
+        h(
+          'label',
+          { class: 'fkd-swatch fkd-swatch--custom', title: 'Custom colour' },
+          h('input', { type: 'color', value: layer.tint || '#ffffff', 'aria-label': 'Custom logo colour', onchange: (e) => pick(e.target.value.toUpperCase()) }),
+          h('span', { 'aria-hidden': 'true', text: '+' })
+        )
       )
     );
   }
@@ -2530,6 +2641,17 @@ class KitDesigner {
               ['centre', 'Centre chest'],
             ].map(([v, l]) => h('option', { value: v, selected: tx.frontNumber === v }, l))
           )
+        )
+      ),
+      this.field(
+        'Lettering sizes',
+        h(
+          'div',
+          { class: 'fkd-layer__grid fkd-pattern-move' },
+          tx.backName ? this.slider('Name on back', 'text.backNameSize', 4, 10, 0.5, ' cm') : null,
+          tx.backNumber ? this.slider('Number on back', 'text.backNumberSize', 14, 30, 1, ' cm') : null,
+          st.kit !== 'jersey' && tx.shortsNumber ? this.slider('Number on shorts', 'text.shortsNumberSize', 4, 12, 0.5, ' cm') : null,
+          tx.frontNumber !== 'none' ? this.slider('Front number', 'text.frontNumberSize', 5, 14, 0.5, ' cm') : null
         )
       )
     );
@@ -2672,16 +2794,20 @@ class KitDesigner {
         .filter(Boolean)
         .join(' · '),
       Lettering: `${fontById(st.text.font).label} font · ${c.text}${st.text.outline ? ` outline ${c.textOutline}` : ''} · ${[
-        st.text.backName && 'name on back',
-        st.text.backNumber && 'number on back',
+        st.text.backName && `name on back ${st.text.backNameSize} cm`,
+        st.text.backNumber && `number on back ${st.text.backNumberSize} cm`,
         st.text.frontNumber !== 'none' && `front number (${st.text.frontNumber === 'centre' ? 'centre' : 'right chest'})`,
-        st.kit !== 'jersey' && st.text.shortsNumber && 'number on shorts',
+        st.kit !== 'jersey' && st.text.shortsNumber && `number on shorts ${st.text.shortsNumberSize} cm`,
       ]
         .filter(Boolean)
         .join(', ')}`,
-      Graphics: st.layers
-        .filter((l) => this.images.has(l.id))
-        .map((l) => `${l.label}: ${ZONES[l.zone].label}, ${l.size} cm${l.dx || l.dy ? ` (offset ${l.dx}/${l.dy} cm)` : ''}`)
+      Graphics: [
+        this.brandSrc && `FITZ logo: ${ZONES[st.brand.zone].label}, ${st.brand.size} cm, ${c.brand}`,
+        ...st.layers
+          .filter((l) => this.images.has(l.id))
+          .map((l) => `${l.label}: ${ZONES[l.zone].label}, ${l.size} cm${l.dx || l.dy ? ` (offset ${l.dx}/${l.dy} cm)` : ''}${l.tint ? `, one colour ${l.tint}` : ''}`),
+      ]
+        .filter(Boolean)
         .join(' · ') || 'None',
     };
   }
@@ -2769,7 +2895,8 @@ class KitDesigner {
         tonal: st.tonal,
         colors: st.colors,
         text: st.text,
-        layers: st.layers.map(({ label, zone, size, dx, dy, knockout }) => ({ label, zone, size, dx, dy, knockout })),
+        brand: { ...st.brand, colour: st.colors.brand },
+        layers: st.layers.map(({ label, zone, size, dx, dy, knockout, tint }) => ({ label, zone, size, dx, dy, knockout, tint })),
       });
       const playerProps = (r) => {
         const p = { Size: r.size };

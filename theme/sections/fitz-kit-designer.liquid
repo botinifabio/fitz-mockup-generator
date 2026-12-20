@@ -24,6 +24,7 @@
   class="fkd"
   data-fitz-kit-designer
   data-three-url="{{ 'three.module.min.js' | asset_url }}"
+  data-brand-logo="{{ 'fitz-kit-logo.png' | asset_url }}"
   data-model-url="{% if section.settings.model_url != blank %}{{ section.settings.model_url }}{% else %}{{ 'fitz-kit-model.bin' | file_url }}{% endif %}"
   id="FitzKitDesigner-{{ section.id }}"
 >

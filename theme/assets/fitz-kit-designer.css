@@ -418,3 +418,6 @@
 .fkd.is-loading .fkd-stage { opacity: 0.6; transition: opacity 0.2s; }
 .fkd-pattern-move { padding: 12px; border: 1px solid var(--fkd-line); border-radius: var(--fkd-radius); background: var(--fkd-soft); }
 .fkd .fkd-link { grid-column: 1 / -1; justify-self: start; padding: 0; border: 0; background: none; color: var(--fkd-ink); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+.fkd-swatch--original { background: conic-gradient(#e4002b 0 25%, #ffd100 0 50%, #00a651 0 75%, #0057b8 0); }
+.fkd-layer--brand .fkd-layer__head { display: flex; justify-content: space-between; align-items: baseline; }
+.fkd-layer > .fkd-range { display: grid; gap: 6px; }
