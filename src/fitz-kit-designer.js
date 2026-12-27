@@ -680,7 +680,62 @@ class Kit {
         top[b] = { y: y / 7, r: r / 7 };
       }
     }
-    this.neck = { cx, cz, top, B };
+    // body surface around the neck: outermost radius per angle and height,
+    // so the polo collar can lie on the shoulders and chest
+    const ymin = Math.min(...top.map((t) => t.y));
+    const body = { y0: ymin - 16, dy: 0.5, ny: 44 };
+    body.cols = top.map((t) => new Float32Array(body.ny).fill(-1));
+    const wanted = new Set(['front', 'back', 'sleeveL', 'sleeveR', 'collar']);
+    const splat = (x, y, z) => {
+      x -= cx;
+      z -= cz;
+      const yi = Math.round((y - body.y0) / body.dy);
+      if (yi < 0 || yi >= body.ny) return;
+      const b = Math.floor(((Math.atan2(x, z) + TAU) % TAU) / TAU * B) % B;
+      const r = Math.hypot(x, z);
+      if (r > top[b].r + 16) return;
+      if (r > body.cols[b][yi]) body.cols[b][yi] = r;
+    };
+    // sample every triangle densely so sparse vertices leave no holes
+    const I = m.index;
+    const yHi = body.y0 + body.dy * body.ny;
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t], b = I[t + 1], c = I[t + 2];
+      if (!wanted.has(this.islands[m.island[a]].part)) continue;
+      const ya = P[a * 3 + 1], yb = P[b * 3 + 1], yc = P[c * 3 + 1];
+      if (Math.max(ya, yb, yc) < body.y0 || Math.min(ya, yb, yc) > yHi) continue;
+      const V = [a, b, c].map((i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]);
+      const e = Math.max(...[[0, 1], [1, 2], [2, 0]].map(([u, v]) => Math.hypot(V[u][0] - V[v][0], V[u][1] - V[v][1], V[u][2] - V[v][2])));
+      const n = Math.min(24, Math.ceil(e / 0.3));
+      for (let i = 0; i <= n; i++)
+        for (let j = 0; j <= n - i; j++) {
+          const u = i / n, v = j / n, w = 1 - u - v;
+          splat(V[0][0] * w + V[1][0] * u + V[2][0] * v, V[0][1] * w + V[1][1] * u + V[2][1] * v, V[0][2] * w + V[1][2] * u + V[2][2] * v);
+        }
+    }
+    for (let b = 0; b < B; b++) {
+      const c = body.cols[b];
+      // cells above the shirt sit at the neck; others interpolate
+      let last = top[b].r;
+      for (let yi = body.ny - 1; yi >= 0; yi--) {
+        if (c[yi] >= 0) { last = c[yi]; continue; }
+        let lo = yi;
+        while (lo >= 0 && c[lo] < 0) lo--;
+        const end = lo >= 0 ? c[lo] : last;
+        for (let q = yi; q > lo; q--) c[q] = last + ((end - last) * (yi - q + 1)) / (yi - lo + 1);
+        yi = lo + 1;
+      }
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      const src = body.cols.map((c) => c.slice());
+      for (let b = 0; b < B; b++)
+        for (let yi = 0; yi < body.ny; yi++) {
+          let acc = 0;
+          for (let k = -2; k <= 2; k++) acc += src[(b + k + B) % B][yi];
+          body.cols[b][yi] = acc / 5;
+        }
+    }
+    this.neck = { cx, cz, top, B, body };
     // front panel height field: outermost z per 1 cm cell
     const H = new Map();
     for (let i = 0; i < P.length / 3; i++) {
@@ -750,37 +805,75 @@ class Kit {
     for (const isl of this.islands) isl._frame = undefined;
   }
 
-  // A fold-down polo collar built on top of the round collar band (cm).
+  // A polo collar: a stand rising from the round collar band, folding over
+  // into a leaf that drapes on the shoulders and ends in pointed tips at
+  // the front, either side of the placket (cm).
   poloCollarGeometry() {
     if (!this.neck) return null;
-    const { cx, cz, top, B } = this.neck;
-    const gap = 0.2; // radians left open at the front
-    const N = 120;
-    const rows = 4;
-    const pos = [];
-    const idx = [];
-    const sampleTop = (phi) => {
-      const f = (((phi + TAU) % TAU) / TAU) * B;
+    const { cx, cz, top, B, body } = this.neck;
+    const gap = 0.1; // radians left open at the front, over the placket
+    const N = 180;
+    const L = 9; // leaf samples
+    const ring = (arr, phi) => {
+      const f = (((phi % TAU) + TAU) % TAU) / TAU * B;
       const b0 = Math.floor(f) % B, b1 = (b0 + 1) % B, t = f - Math.floor(f);
-      return { y: top[b0].y + (top[b1].y - top[b0].y) * t, r: top[b0].r + (top[b1].r - top[b0].r) * t };
+      return [arr[b0], arr[b1], t];
     };
+    const sampleTop = (phi) => {
+      const [a, b, t] = ring(top, phi);
+      return { y: a.y + (b.y - a.y) * t, r: a.r + (b.r - a.r) * t };
+    };
+    const bodyR = (phi, y) => {
+      const fy = clamp((y - body.y0) / body.dy, 0, body.ny - 1.001);
+      const i0 = Math.floor(fy), ty = fy - i0;
+      const [a, b, t] = ring(body.cols, phi);
+      const v = (c) => c[i0] + (c[i0 + 1] - c[i0]) * ty;
+      return v(a) + (v(b) - v(a)) * t;
+    };
+    const smooth = (x) => x * x * (3 - 2 * x);
+    const pos = [];
+    const uv = [];
+    const idx = [];
+    let rows = 0;
     for (let j = 0; j <= N; j++) {
       const phi = gap + ((TAU - 2 * gap) * j) / N;
+      const side = phi < Math.PI ? 1 : -1;
+      const dist = Math.min(phi, TAU - phi); // 0 at the front
+      const front = 1 - smooth(clamp((dist - gap) / 1.7, 0, 1)); // 1 at the tips
       const { y, r } = sampleTop(phi);
-      const ox = Math.sin(phi), oz = Math.cos(phi);
-      const front = Math.pow((Math.cos(phi) + 1) / 2, 4); // 1 at the front
-      const w = 3.4 + 2.8 * front; // collar depth, longer points at the front
-      // section: inside band top -> fold -> outer edge resting on the shoulders
-      const prof = [
-        [-0.1, -0.2],
-        [0.45, 0.75],
-        [0.8 + w * 0.4, 0.45 - w * 0.4],
-        [0.9 + w * 0.8, 0.2 - w * 0.68],
-      ];
-      for (let k = 0; k < rows; k++) {
-        const [o, dy] = prof[k];
-        pos.push(cx + ox * (r + o), y + dy, cz + oz * (r + o));
+      const hs = 1.9 - 0.8 * front; // stand height, lower at the front
+      const w = 4.2 + 4.2 * Math.pow(front, 1.6); // leaf depth, longer tips
+      const col = [];
+      const put = (ph, rr, yy) => col.push([cx + Math.sin(ph) * rr, yy, cz + Math.cos(ph) * rr]);
+      put(phi, r - 0.15, y - 0.8); // inside the band
+      put(phi, r - 0.12, y + hs - 0.2); // stand
+      put(phi, r + 0.12, y + hs + 0.12); // fold
+      put(phi, r + 0.45, y + hs - 0.05);
+      // drape the leaf down the body until it is w long
+      const y0 = y + hs - 0.05;
+      let R = r + 0.45, Y = y0, s = 0, k = 1;
+      const step = 0.1;
+      while (k <= L) {
+        const target = (w * k) / L;
+        const t = target / w;
+        const ph = phi + side * 0.45 * t * front * front; // tips spread out
+        const Y2 = Y - step;
+        const R2 = Math.max(R + step * 0.2, bodyR(ph, Y2) + 0.25, r + 0.45 + (y0 - Y2) * 0.35);
+        const d = Math.hypot(R2 - R, step);
+        if (s + d >= target) {
+          const f = (target - s) / d;
+          put(ph, R + (R2 - R) * f, Y - step * f);
+          k++;
+        }
+        s += d;
+        R = R2;
+        Y = Y2;
       }
+      rows = col.length;
+      col.forEach((p, k) => {
+        pos.push(...p);
+        uv.push((phi * r) / 6, k * 0.25);
+      });
     }
     for (let j = 0; j < N; j++)
       for (let k = 0; k < rows - 1; k++) {
@@ -789,6 +882,7 @@ class Kit {
       }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
     return g;
@@ -966,6 +1060,7 @@ class Painter {
       case 'sleeveR':
         return col.sleeve;
       case 'collar':
+        return st && st.collar === 'polo' ? col.collar : col.accent;
       case 'cuff':
         return col.accent;
       case 'waistband':
@@ -1120,19 +1215,55 @@ class Painter {
       styled(col.shortsTrim, st.shortsPatternOpacity, () => sp.draw(g));
     }
     if (front && st.collar === 'polo') {
-      // button placket below the collar
-      const t = k.neckFront + 1.5;
-      const b = k.neckFront - 12;
-      ctx.fillStyle = col.accent;
-      R(-1.9, b, -1.55, t);
-      R(1.55, b, 1.9, t);
-      R(-1.9, b, 1.9, b + 0.35);
-      ctx.fillStyle = luminance(col.primary) > 0.5 ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.55)';
-      for (const y of [b + 3.2, b + 7.4]) {
+      // two-button placket in the body fabric, edged with stitching
+      const t = k.neckFront + 1;
+      const b = k.neckFront - 12.5;
+      const hw = 1.75;
+      const dark = luminance(col.primary) > 0.5;
+      ctx.save();
+      ctx.lineCap = 'round';
+      // seam and a soft shadow where the top flap overlaps
+      ctx.strokeStyle = dark ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.4)';
+      ctx.lineWidth = 0.12;
+      ctx.strokeRect(-hw, b, hw * 2, t - b);
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      R(hw, b, hw + 0.35, t);
+      R(-hw, b - 0.35, hw + 0.35, b);
+      ctx.fillStyle = dark ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.12)';
+      R(-hw + 0.06, b + 0.06, -hw + 0.22, t);
+      // topstitching
+      ctx.strokeStyle = dark ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = 0.06;
+      ctx.setLineDash([0.22, 0.14]);
+      ctx.strokeRect(-hw + 0.3, b + 0.3, hw * 2 - 0.6, t - b);
+      ctx.beginPath();
+      ctx.moveTo(-hw + 0.3, b + 0.75);
+      ctx.lineTo(hw - 0.3, b + 0.75);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // buttons
+      for (const y of [t - 2.6, t - 6.6]) {
+        ctx.fillStyle = 'rgba(0,0,0,0.25)';
         ctx.beginPath();
-        ctx.arc(0, y, 0.55, 0, TAU);
+        ctx.arc(0.08, y - 0.08, 0.62, 0, TAU);
         ctx.fill();
+        ctx.fillStyle = '#E6E7E8';
+        ctx.beginPath();
+        ctx.arc(0, y, 0.58, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+        ctx.lineWidth = 0.06;
+        ctx.beginPath();
+        ctx.arc(0, y, 0.42, 0, TAU);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        for (const dx of [-0.16, 0.16]) {
+          ctx.beginPath();
+          ctx.arc(dx, y, 0.08, 0, TAU);
+          ctx.fill();
+        }
       }
+      ctx.restore();
     }
     if (part === 'sockL' || part === 'sockR') {
       g.top = k.sockTop;
@@ -1581,7 +1712,7 @@ class KitModel {
   }
 
   paint(st, images) {
-    if (this.poloMat) this.poloMat.color.set(st.colors.accent).convertSRGBToLinear();
+    if (this.poloMat) this.poloMat.color.set(st.colors.collar).convertSRGBToLinear();
     this.painter.paint(st, images);
     for (const t of this.textures) t.needsUpdate = true;
     this.viewer.request();
@@ -1762,6 +1893,7 @@ class KitDesigner {
         text: d.accent || '#FFFFFF',
         textOutline: d.primary || '#0E1B4D',
         brand: '#FFFFFF',
+        collar: d.accent || '#FFFFFF',
       },
       layers: [
         { id: uid(), label: 'Team logo', zone: 'chest-left', size: 8.5, dx: 0, dy: 0, knockout: false, tint: null },
@@ -1913,6 +2045,7 @@ class KitDesigner {
       if (!state || !state.colors) return;
       const def = this.defaultState();
       this.state = Object.assign(def, state, { colors: Object.assign(def.colors, state.colors) });
+      if (!state.colors.collar) this.state.colors.collar = this.state.colors.accent;
       if (!KIT_LABEL[this.state.kit]) this.state.kit = def.kit;
       if (!SPORTS.some((x) => x.id === this.state.sport)) this.state.sport = def.sport;
       if (!COLLARS.some((x) => x.id === this.state.collar)) this.state.collar = def.collar;
@@ -2307,7 +2440,8 @@ class KitDesigner {
         : null,
       this.colourRow('Main colour', 'primary'),
       this.colourRow('Pattern colour', 'secondary'),
-      this.colourRow('Trim (collar, cuffs, piping)', 'accent'),
+      this.colourRow(st.collar === 'polo' ? 'Trim (cuffs, piping)' : 'Trim (collar, cuffs, piping)', 'accent'),
+      st.collar === 'polo' ? this.colourRow('Polo collar', 'collar') : null,
       this.colourRow('Sleeves', 'sleeve'),
       this.field(
         'Tonal print',
