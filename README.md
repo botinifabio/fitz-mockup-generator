@@ -24,6 +24,8 @@ Four steps (Style, Images, Text, Check order) with the running price always in v
 3. **Text**: up to 8 text blocks in any of those areas, 30 Google Fonts, colour, outline, size and position.
 4. **Check order**: the order in plain words with a Change link for each part, notes, a preview download and Add to cart.
 
+**Several designs.** After Add to cart the page stays open and offers "Make another design", which keeps the artwork and clears the quantities. Each design gets a number the customer sees in the cart (`Design: 2`), and shirts already in the cart count towards the quantity discount shown.
+
 **Pricing.** The `Print` option has six values: `Front or back`, `Front and back`, and each of those with ` + 1 sleeve` or ` + 2 sleeves`. The designer picks the value that matches the design, so change prices on the variants in Shopify. Any number of front prints counts as one side; a sleeve-only design is charged as `Front or back` plus its sleeves. The quantity discount shown on the page comes from the section settings (`bulk_over`, `bulk_percent`) and must match the automatic discount in Shopify, which does the actual charging.
 
 **Preview mode.** On a product without a `Print` option the page shows sizes and prices from the section settings and refuses add to cart.

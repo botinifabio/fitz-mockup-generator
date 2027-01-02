@@ -278,6 +278,7 @@ class TeeDesigner {
     this.art = new Map(); // area -> { file, img, bg, canvas, key, palette }
     this.textCache = new Map();
     this.step = 0;
+    this.inCart = { shirts: 0, designs: 0 }; // this product, already in the cart
     // On a product without a Print option (a stand-in for previews) show the
     // sizes and prices from the section settings, and don't sell it.
     const pv = config.preview || {};
@@ -375,6 +376,7 @@ class TeeDesigner {
     this.viewer.scene.add(backLight);
     this.kitData = await loadKitData(new URL(this.root.dataset.modelUrl, document.baseURI).href);
     await this.restore();
+    this.readCart().then(() => this.summaryEl && this.refreshSummary());
     this.showModel(this.style);
     this.renderPanel();
     this.update();
@@ -547,6 +549,34 @@ class TeeDesigner {
     }, 600);
   }
 
+  // How many shirts and designs of this product the cart already holds.
+  async readCart() {
+    try {
+      const res = await fetch(this.cfg.routes.cart + '.js', { headers: { Accept: 'application/json' } });
+      const items = (await res.json()).items.filter((i) => i.product_id === this.cfg.product.id);
+      this.inCart = {
+        shirts: items.reduce((n, i) => n + i.quantity, 0),
+        designs: Math.max(0, ...items.map((i) => parseInt((i.properties || {}).Design, 10) || 0)),
+      };
+    } catch (e) {
+      /* carry on with what we knew */
+    }
+  }
+
+  // Redraw the theme's cart icon, which only updates on its own page loads.
+  async refreshCartIcon() {
+    const icon = document.getElementById('cart-icon-bubble');
+    if (!icon) return;
+    try {
+      const res = await fetch(this.cfg.routes.cart + '?sections=cart-icon-bubble');
+      const html = (await res.json())['cart-icon-bubble'];
+      const fresh = html && new DOMParser().parseFromString(html, 'text/html').querySelector('.shopify-section');
+      if (fresh) icon.innerHTML = fresh.innerHTML;
+    } catch (e) {
+      /* the count catches up on the next page */
+    }
+  }
+
   forgetQty() {
     clearTimeout(this.saveT);
     try {
@@ -586,6 +616,7 @@ class TeeDesigner {
     this.textCache.clear();
     this.state = this.defaultState();
     this.swapNote = '';
+    this.added = 0;
     this.showModel(this.style);
     this.goto(0);
   }
@@ -756,7 +787,7 @@ class TeeDesigner {
     const lines = this.lines();
     const count = lines.reduce((n, l) => n + l.qty, 0);
     const total = lines.reduce((n, l) => n + l.qty * l.variant.price, 0);
-    const off = this.bulk(count);
+    const off = this.bulk(count && count + this.inCart.shirts); // the store counts every design together
     const each = this.groups.flatMap((g) => g.sizes.map((x) => this.variantOf(x, print))).filter(Boolean).map((v) => v.price);
     const low = each.length ? Math.min(...each) : 0;
     const printed = this.prints().length > 0;
@@ -840,6 +871,12 @@ class TeeDesigner {
   panel_style() {
     const st = this.style;
     return h('div', { class: 'fkd-pane' },
+      this.added
+        ? h('p', { class: 'ftd-notice', role: 'status' },
+            h('strong', { text: `Design ${this.added} is in your cart. ` }),
+            'Enter the sizes for your next design, then change its images or text. ',
+            h('a', { href: this.cfg.routes.cart, text: 'Go to cart' }))
+        : null,
       this.styles.length > 1
         ? this.field('Style', this.tiles('Style', this.styles.map((s) => ({ id: s.id, label: s.id })), st.id, (id) => this.setStyle(id), 'ftd-styles'))
         : null,
@@ -847,6 +884,22 @@ class TeeDesigner {
       this.swapNote ? h('p', { class: 'fkd-note ftd-warn', role: 'status', text: this.swapNote }) : null,
       this.sizeGrid(),
       st.note ? h('p', { class: 'fkd-note', text: st.note }) : null);
+  }
+
+  // After adding to the cart: start another design from this one, or finish.
+  showAdded(number, count) {
+    const another = () => dialog.close();
+    const dialog = h('dialog', { class: 'ftd-added', 'aria-labelledby': 'ftd-added-title' },
+      h('h2', { id: 'ftd-added-title', text: `Design ${number} is in your cart` }),
+      h('p', { text: `${count} ${count === 1 ? 'shirt' : 'shirts'} added. Want some shirts with a different image or text? Your design stays here, so you only change what's different.` }),
+      h('button', { type: 'button', class: 'fkd-btn fkd-btn--outline fkd-btn--block', onclick: another }, 'Make another design'),
+      h('a', { class: 'fkd-btn fkd-btn--primary fkd-btn--block', href: this.cfg.routes.cart }, 'Go to cart'));
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      this.goto(0);
+    });
+    this.root.appendChild(dialog);
+    dialog.showModal();
   }
 
   panel_images() {
@@ -1291,18 +1344,20 @@ class TeeDesigner {
     if (this.demo) return void (err.textContent = 'This is a preview on a stand-in product. Add to cart works once the T-shirt product is on the Online Store.');
     const btn = this.cartBtn;
     const label = btn.textContent;
-    const { cartAdd, cartChange, cart } = this.cfg.routes;
+    const { cartAdd, cartChange } = this.cfg.routes;
     const json = { 'Content-Type': 'application/json', Accept: 'application/json' };
     btn.disabled = true;
     btn.textContent = 'Preparing your design…';
     try {
       this.newId();
-      // Customers only see the colour (style and size come from the variant).
+      await this.readCart();
+      const number = this.inCart.designs + 1;
+      // Customers only see the colour and design number (style and size come from the variant).
       // A name starting with _ is hidden in the cart and checkout but stays on
       // the order for production.
       const { 'Shirt colour': colour, ...spec } = this.spec();
       const hide = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => ['_' + k, v]));
-      const props = { Colour: colour, ...hide({ 'Design ID': this.designId, ...spec }) };
+      const props = { Colour: colour, Design: String(number), ...hide({ 'Design ID': this.designId, ...spec }) };
       if (this.state.notes.trim()) props._Notes = this.state.notes.trim();
       props._design = JSON.stringify({
         style: this.state.style,
@@ -1337,11 +1392,15 @@ class TeeDesigner {
           throw new Error(j.description || j.message || 'Could not add every size to the cart.');
         }
       }
-      btn.textContent = 'Added. Opening cart…';
       // keep the design for another colour, but not the quantities just added
       this.state.qty = {};
       this.forgetQty();
-      window.location.href = cart;
+      this.added = number;
+      this.inCart = { shirts: this.inCart.shirts + count, designs: number };
+      this.refreshCartIcon();
+      btn.disabled = false;
+      btn.textContent = label;
+      this.showAdded(number, count);
     } catch (e) {
       err.textContent = e.message || 'Something went wrong. Please try again.';
       btn.disabled = false;
