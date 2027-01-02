@@ -52,17 +52,24 @@
 .ftd .ftd-size.is-off input { background: var(--fkd-soft); }
 .ftd .ftd-qtyhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ftd .ftd-other:empty { display: none; }
-.ftd .ftd-title { margin: 8px 0 -10px; padding-top: 22px; border-top: 1px solid var(--fkd-line); font-size: 20px; line-height: 1.2; color: var(--fkd-ink); }
 .ftd .ftd-areas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; gap: 10px; }
 .ftd .ftd-areas .is-filled { grid-column: 1 / -1; }
 .ftd .ftd-areas .fkd-layer:not(.is-filled) { padding: 10px 12px 12px; gap: 6px; align-content: start; }
 .ftd .ftd-areas .fkd-layer:not(.is-filled) .fkd-drop { padding: 10px; gap: 8px; font-size: 14px; }
 .ftd .ftd-areas .fkd-drop__icon svg { width: 20px; height: 20px; display: block; }
-.ftd .ftd-empty, .ftd .ftd-empty:hover { background: #a6a7ab; color: #111214; }
+
+.ftd .ftd-checks { border: 1px solid var(--fkd-line); border-radius: var(--fkd-radius); }
+.ftd .ftd-check { display: grid; gap: 4px; padding: 14px 16px; }
+.ftd .ftd-check + .ftd-check { border-top: 1px solid var(--fkd-line); }
+.ftd .ftd-check__head { display: flex; justify-content: space-between; align-items: baseline; }
+.ftd .ftd-check p { margin: 0; font-size: 15px; color: var(--fkd-ink); overflow-wrap: anywhere; }
+.ftd .ftd-check p.ftd-warn { color: #8a4b00; }
+.ftd .fkd-steps__btn { white-space: nowrap; }
 
 /* On phones keep the shirt in view while the controls scroll under it */
 @media (max-width: 989px) {
   .ftd .fkd-stage { position: sticky; top: 0; z-index: 4; height: 40vh; min-height: 250px; }
+  .ftd .fkd-steps { position: static; scroll-margin-top: calc(max(40vh, 250px) + 8px); }
   .ftd .fkd-stage__hint { display: none; }
   .ftd .fkd-panel__footer { padding: 8px 18px 10px; gap: 8px; }
   .ftd .fkd-summary { display: flex; justify-content: space-between; align-items: baseline; }
@@ -130,3 +137,11 @@
 @media (max-width: 989px) { .ftd .fkd-summary { gap: 14px; } .ftd .fkd-summary__price { flex-shrink: 0; max-width: 52%; text-align: right; } }
 /* phones: keep the view buttons off the collar */
 @media (max-width: 989px) { .ftd .fkd-stage__views { top: auto; bottom: 8px; } }
+
+/* phones: fit all four steps on one line */
+@media (max-width: 480px) {
+  .ftd .fkd-steps { padding: 8px 8px 0; justify-content: space-between; gap: 0; }
+  .ftd .fkd-steps__btn { padding-left: 5px; padding-right: 5px; gap: 5px; }
+  .ftd .fkd-steps__num { width: 20px; height: 20px; font-size: 11px; }
+  .ftd .fkd-steps__label { font-size: 12.5px; }
+}
