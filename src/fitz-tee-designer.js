@@ -14,6 +14,7 @@ import {
 } from './fitz-kit-designer.js';
 import { detectBackground, removeBackground, mainColours, swapColours, oneColour, hexToRgb } from './artwork.js';
 
+const VIEW_SIZE = 0.643; // height of the men's 3D shirt in metres, used to frame every style
 const ATLAS = 2048; // matches the kit model's texture size
 const STORAGE_KEY = 'fitz-tee-designer:v1';
 
@@ -169,6 +170,7 @@ function womensShape([x, y, z]) {
   let nz = -2 + (z + 2) * 0.93 + 2 * front * across * drop * ease(94, 112, y);
   let nx = x * (0.9 - 0.045 * bump(y, 115, 11) + 0.035 * ease(108, 94, y));
   ny = ny < top ? top - (top - ny) * 0.89 : ny;
+  ny += 4.5 * ease(127, 95, ny); // take length out below the chest prints
   // sleeves: shorter and slimmer, pulled in towards the shoulder
   const w = ease(15.5, 24, Math.abs(x)) * 0.17;
   nx += (side * 14 - nx) * w;
@@ -250,19 +252,6 @@ class TeeModel {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = colour;
     ctx.fillRect(0, 0, ATLAS, ATLAS);
-    // ribbed collar: a soft edge so the neckline reads on a plain shirt
-    const line = luminance(colour) > 0.4 ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.1)';
-    for (const isl of k.islands.filter((i) => i.part === 'collar')) {
-      ctx.save();
-      ctx.clip(isl.path);
-      ctx.fillStyle = line;
-      const wide = isl.maxX - isl.minX > isl.maxY - isl.minY;
-      for (let p = wide ? isl.minX : isl.minY; p < (wide ? isl.maxX : isl.maxY); p += 7) {
-        if (wide) ctx.fillRect(p, isl.minY, 2.5, isl.maxY - isl.minY);
-        else ctx.fillRect(isl.minX, p, isl.maxX - isl.minX, 2.5);
-      }
-      ctx.restore();
-    }
     ctx.imageSmoothingQuality = 'high';
     for (const p of prints) {
       const f = this.frameAt(p.area, p.dx, p.dy);
@@ -335,6 +324,12 @@ class TeeDesigner {
   showModel(style) {
     this.model = this.models[style.id] || (this.models[style.id] = new TeeModel(this.viewer, this.kitData, style.women));
     this.viewer.setModel(this.model.group);
+    // same scale and shoulder height for every style, so a shorter shirt looks shorter
+    const box = this.model.kit.meshes[0].geo.boundingBox; // centimetres
+    this.viewer.size = VIEW_SIZE;
+    box.getCenter(this.viewer.center).multiplyScalar(0.01);
+    this.viewer.center.y = box.max.y * 0.01 - VIEW_SIZE / 2;
+    this.viewer.frame();
   }
 
   setStyle(id) {
