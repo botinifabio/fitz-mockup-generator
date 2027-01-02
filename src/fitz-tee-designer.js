@@ -17,6 +17,7 @@ import { detectBackground, removeBackground, mainColours, swapColours, oneColour
 const VIEW_SIZE = 0.643; // height of the men's 3D shirt in metres, used to frame every style
 const ATLAS = 2048; // matches the kit model's texture size
 const STORAGE_KEY = 'fitz-tee-designer:v1';
+const REQUEST_KEY = 'fitz-tee-designer:request'; // finished designs and contact details, until the request is sent
 
 // Print areas in centimetres on the adult shirt. across: + is towards the
 // wearer's left. down: from the neckline to the middle of the print.
@@ -378,7 +379,7 @@ class TeeDesigner {
     this.art = new Map(); // area -> { file, img, bg, canvas, key, palette }
     this.textCache = new Map();
     this.step = 0;
-    this.inCart = { shirts: 0, designs: 0 }; // this product, already in the cart
+    this.request = { designs: [], customer: { name: '', email: '', phone: '' } };
     // On a product without a Print option (a stand-in for previews) show the
     // sizes and prices from the section settings, and don't sell it.
     const pv = config.preview || {};
@@ -477,11 +478,12 @@ class TeeDesigner {
     this.viewer.scene.add(backLight);
     this.kitData = await loadKitData(new URL(this.root.dataset.modelUrl, document.baseURI).href);
     await this.restore();
-    this.readCart().then(() => this.summaryEl && this.refreshSummary());
+    this.restoreRequest();
     this.showModel(this.style);
     this.renderPanel();
     this.update();
     this.root.classList.add('is-ready');
+    this.afterSending();
     this.state.texts.forEach((t) => this.loadFont(t.font));
   }
 
@@ -649,31 +651,20 @@ class TeeDesigner {
     }, 600);
   }
 
-  // How many shirts and designs of this product the cart already holds.
-  async readCart() {
+  saveRequest() {
     try {
-      const res = await fetch(this.cfg.routes.cart + '.js', { headers: { Accept: 'application/json' } });
-      const items = (await res.json()).items.filter((i) => i.product_id === this.cfg.product.id);
-      this.inCart = {
-        shirts: items.reduce((n, i) => n + i.quantity, 0),
-        designs: Math.max(0, ...items.map((i) => parseInt((i.properties || {}).Design, 10) || 0)),
-      };
+      localStorage.setItem(REQUEST_KEY, JSON.stringify(this.request));
     } catch (e) {
-      /* carry on with what we knew */
+      /* storage unavailable: the request lives as long as the page */
     }
   }
 
-  // Redraw the theme's cart icon, which only updates on its own page loads.
-  async refreshCartIcon() {
-    const icon = document.getElementById('cart-icon-bubble');
-    if (!icon) return;
+  restoreRequest() {
     try {
-      const res = await fetch(this.cfg.routes.cart + '?sections=cart-icon-bubble');
-      const html = (await res.json())['cart-icon-bubble'];
-      const fresh = html && new DOMParser().parseFromString(html, 'text/html').querySelector('.shopify-section');
-      if (fresh) icon.innerHTML = fresh.innerHTML;
+      const saved = JSON.parse(localStorage.getItem(REQUEST_KEY) || 'null');
+      if (saved && Array.isArray(saved.designs)) this.request = { ...this.request, ...saved };
     } catch (e) {
-      /* the count catches up on the next page */
+      /* ignore a broken saved request */
     }
   }
 
@@ -716,7 +707,8 @@ class TeeDesigner {
     this.textCache.clear();
     this.state = this.defaultState();
     this.swapNote = '';
-    this.added = 0;
+    this.request.designs = [];
+    this.saveRequest();
     this.showModel(this.style);
     this.goto(0);
   }
@@ -985,8 +977,8 @@ class TeeDesigner {
     const back = this.step > 0
       ? h('button', { type: 'button', class: 'fkd-btn fkd-btn--ghost', onclick: () => this.goto(this.step - 1) }, 'Back')
       : h('button', { type: 'button', class: 'fkd-btn fkd-btn--ghost', onclick: (e) => this.confirmReset(e.currentTarget) }, 'Start over');
-    const next = h('button', { type: 'button', class: 'fkd-btn fkd-btn--primary', onclick: () => (last ? this.addToCart() : this.goto(this.step + 1)) },
-      last ? this.copy.cta || 'Add to cart' : 'Next: ' + STEPS[this.step + 1].label);
+    const next = h('button', { type: 'button', class: 'fkd-btn fkd-btn--primary', onclick: () => (last ? this.sendRequest() : this.goto(this.step + 1)) },
+      last ? this.copy.send || 'Send order request' : 'Next: ' + STEPS[this.step + 1].label);
     this.cartBtn = last ? next : null;
     this.footer.replaceChildren(this.cartError, this.summaryEl, h('div', { class: 'fkd-panel__nav' }, back, next));
     this.refreshSummary();
@@ -1044,11 +1036,19 @@ class TeeDesigner {
     return s.variants.find((v) => is(v, colourI, this.shirtName()) && is(v, printI, print)) || null;
   }
 
-  // Money off for larger orders. The store's automatic discount takes it off
-  // in the cart; this only shows it.
+  // Money off for larger orders, counted over every design in the request.
   bulk(count) {
     const b = this.cfg.bulk || {};
     return b.percent && count > b.over ? b.percent : 0;
+  }
+
+  // Price of several designs together, before the store confirms it.
+  estimate(designs) {
+    const shirts = designs.flatMap((d) => d.shirts);
+    const count = shirts.reduce((n, x) => n + x.qty, 0);
+    const full = shirts.reduce((n, x) => n + x.qty * x.price, 0);
+    const off = this.bulk(count);
+    return { count, full, off, total: Math.round(full * (1 - off / 100)) };
   }
 
   shirtName() {
@@ -1071,17 +1071,16 @@ class TeeDesigner {
     const print = this.printOption();
     const lines = this.lines();
     const count = lines.reduce((n, l) => n + l.qty, 0);
-    const total = lines.reduce((n, l) => n + l.qty * l.variant.price, 0);
-    const off = this.bulk(count && count + this.inCart.shirts); // the store counts every design together
+    const est = this.estimate([...this.request.designs, { shirts: lines.map((l) => ({ qty: l.qty, price: l.variant.price })) }]);
     const each = this.groups.flatMap((g) => g.sizes.map((x) => this.variantOf(x, print))).filter(Boolean).map((v) => v.price);
     const low = each.length ? Math.min(...each) : 0;
     const printed = this.prints().length > 0;
     this.summaryEl.replaceChildren(
       h('span', { class: 'fkd-summary__line', text: [this.shirtName(), printed && print.toLowerCase(), count && low === Math.max(...each) && `${money(low)} each`].filter(Boolean).join(' · ') }),
-      count
-        ? h('span', { class: 'fkd-summary__price' },
-            off ? h('s', { text: money(total) }) : null, off ? ' ' : null,
-            h('strong', { text: money(total * (1 - off / 100)) }), ` for ${count} ${count === 1 ? 'shirt' : 'shirts'}`, off ? ` (${off}% off)` : null)
+      est.count
+        ? h('span', { class: 'fkd-summary__price' }, 'Estimate ',
+            est.off ? h('s', { text: money(est.full) }) : null, est.off ? ' ' : null,
+            h('strong', { text: money(est.total) }), ` for ${est.count} ${est.count === 1 ? 'shirt' : 'shirts'}`, est.off ? ` (${est.off}% off)` : null)
         : h('span', { class: 'fkd-summary__price' }, printed && low === Math.max(...each) ? '' : 'From ', h('strong', { text: money(low) }), ' per shirt')
     );
     if (this.otherEl) this.refreshOther(lines);
@@ -1156,11 +1155,11 @@ class TeeDesigner {
   panel_style() {
     const st = this.style;
     return h('div', { class: 'fkd-pane' },
-      this.added
+      this.request.designs.length
         ? h('p', { class: 'ftd-notice', role: 'status' },
-            h('strong', { text: `Design ${this.added} is in your cart. ` }),
+            h('strong', { text: `Your request has ${this.request.designs.length === 1 ? '1 design' : this.request.designs.length + ' designs'} saved. ` }),
             'Enter the sizes for your next design, then change its images or text. ',
-            h('a', { href: this.cfg.routes.cart, text: 'Go to cart' }))
+            h('button', { type: 'button', class: 'fkd-link', onclick: () => this.goto(3) }, 'Review request'))
         : null,
       this.styles.length > 1
         ? this.field('Style', this.tiles('Style', this.styles.map((s) => ({ id: s.id, label: s.id })), st.id, (id) => this.setStyle(id), 'ftd-styles'))
@@ -1169,22 +1168,6 @@ class TeeDesigner {
       this.swapNote ? h('p', { class: 'fkd-note ftd-warn', role: 'status', text: this.swapNote }) : null,
       this.sizeGrid(),
       st.note ? h('p', { class: 'fkd-note', text: st.note }) : null);
-  }
-
-  // After adding to the cart: start another design from this one, or finish.
-  showAdded(number, count) {
-    const another = () => dialog.close();
-    const dialog = h('dialog', { class: 'ftd-added', 'aria-labelledby': 'ftd-added-title' },
-      h('h2', { id: 'ftd-added-title', text: `Design ${number} is in your cart` }),
-      h('p', { text: `${count} ${count === 1 ? 'shirt' : 'shirts'} added. Want some shirts with a different image or text? Your design stays here, so you only change what's different.` }),
-      h('button', { type: 'button', class: 'fkd-btn fkd-btn--outline fkd-btn--block', onclick: another }, 'Make another design'),
-      h('a', { class: 'fkd-btn fkd-btn--primary fkd-btn--block', href: this.cfg.routes.cart }, 'Go to cart'));
-    dialog.addEventListener('close', () => {
-      dialog.remove();
-      this.goto(0);
-    });
-    this.root.appendChild(dialog);
-    dialog.showModal();
   }
 
   panel_images() {
@@ -1209,21 +1192,48 @@ class TeeDesigner {
     const images = prints.filter((p) => p.kind === 'image');
     const texts = prints.filter((p) => p.kind !== 'image');
     const left = this.groups.filter((g) => !this.inColour(this.styleOf(g)) && g.sizes.some((s) => this.state.qty[s.key]));
+    const { designs, customer } = this.request;
+    const count = (d) => d.shirts.reduce((n, x) => n + x.qty, 0);
+    const detail = (key, label, attrs) => h('label', { class: 'ftd-input' }, h('span', { class: 'fkd-field__label', text: label }),
+      h('input', { ...attrs, name: key, value: customer[key], maxlength: 120, oninput: (e) => { customer[key] = e.target.value; this.cartError.textContent = ''; this.saveRequest(); } }));
     return h('div', { class: 'fkd-pane' },
-      h('div', { class: 'ftd-checks' },
-        part('T-shirts', 0,
-          text(`Colour: ${this.shirtName()}`),
-          ...this.groups.map((g) => [g, lines.filter((l) => l.g === g)]).filter(([, l]) => l.length).map(([g, l]) =>
-            text(`${g.label}: ${l.map((x) => `${x.qty} × ${x.s.size}`).join(', ')}`)),
-          lines.length ? text(`${money(lines[0].variant.price)} per shirt, ${this.printOption().toLowerCase()}`) : h('p', { class: 'ftd-warn', text: 'No quantities yet.' }),
-          ...left.map((g) => h('p', { class: 'ftd-warn', text: `${this.shirtName()} isn't available in ${this.styleOf(g).word} shirts, so those won't be added.` }))),
-        part('Images', 1, text(images.length ? images.map((p) => p.area.label).join(', ') : 'None'),
-          blurry.length ? h('p', { class: 'ftd-warn', text: `Low resolution: ${blurry.map((p) => p.area.label.toLowerCase()).join(', ')}. The print will look blurry unless you upload a larger image.` }) : null),
-        part('Text', 2, ...(texts.length ? texts.map((p) => text(`${p.area.label}: ${p.text.text.trim().replace(/\n/g, ' / ')}`)) : [text('None')]))),
+      designs.length
+        ? this.field('Designs in your request', h('div', { class: 'ftd-checks' }, designs.map((d, i) => h('div', { class: 'ftd-check' },
+            h('div', { class: 'ftd-check__head' }, h('strong', { text: `Design ${i + 1}` }),
+              h('button', { type: 'button', class: 'fkd-link', 'aria-label': `Remove design ${i + 1}`, onclick: () => { designs.splice(i, 1); this.saveRequest(); this.change(); } }, 'Remove')),
+            text(`${d.colour}, ${d.print.toLowerCase()}`),
+            text(this.shirtList(d)),
+            text(`${count(d)} × ${money(d.shirts[0].price)}`)))))
+        : null,
+      h('div', { class: 'fkd-field' },
+        designs.length ? h('p', { class: 'fkd-field__label', text: `Design ${designs.length + 1}` }) : null,
+        h('div', { class: 'ftd-checks' },
+          part('T-shirts', 0,
+            text(`Colour: ${this.shirtName()}`),
+            ...this.groups.map((g) => [g, lines.filter((l) => l.g === g)]).filter(([, l]) => l.length).map(([g, l]) =>
+              text(`${g.label}: ${l.map((x) => `${x.qty} × ${x.s.size}`).join(', ')}`)),
+            lines.length
+              ? text(`${money(lines[0].variant.price)} per shirt, ${this.printOption().toLowerCase()}`)
+              : h('p', { class: 'ftd-warn', text: designs.length ? "No quantities yet, so this design isn't in your request." : 'No quantities yet.' }),
+            ...left.map((g) => h('p', { class: 'ftd-warn', text: `${this.shirtName()} isn't available in ${this.styleOf(g).word} shirts, so those won't be added.` }))),
+          part('Images', 1, text(images.length ? images.map((p) => p.area.label).join(', ') : 'None'),
+            blurry.length ? h('p', { class: 'ftd-warn', text: `Low resolution: ${blurry.map((p) => p.area.label.toLowerCase()).join(', ')}. The print will look blurry unless you upload a larger image.` }) : null),
+          part('Text', 2, ...(texts.length ? texts.map((p) => text(`${p.area.label}: ${p.text.text.trim().replace(/\n/g, ' / ')}`)) : [text('None')])))),
+      lines.length ? h('button', { type: 'button', class: 'fkd-btn fkd-btn--outline fkd-btn--block', onclick: (e) => this.another(e.currentTarget) }, 'Save and make another design') : null,
+      this.field('Your details',
+        detail('name', 'Name', { type: 'text', autocomplete: 'name' }),
+        detail('email', 'Email', { type: 'email', autocomplete: 'email', inputmode: 'email' }),
+        detail('phone', 'Phone (optional)', { type: 'tel', autocomplete: 'tel' })),
       this.field('Order notes',
         h('textarea', { rows: 3, class: 'fkd-textarea', 'aria-label': 'Order notes', placeholder: 'Deadlines, Pantone colours, anything we should know', text: this.state.notes, oninput: (e) => { this.state.notes = e.target.value; this.save(); } })),
-      h('button', { type: 'button', class: 'fkd-btn fkd-btn--outline fkd-btn--block', onclick: () => this.downloadProof() }, 'Download design preview'),
-      this.copy.productionNote ? h('p', { class: 'fkd-note', text: this.copy.productionNote }) : null);
+      h('p', { class: 'ftd-notice' }, h('strong', { text: 'No payment now. ' }), this.copy.requestNote || "This is an estimate. We'll check your request and contact you to confirm the price and delivery before you pay."),
+      h('button', { type: 'button', class: 'ftd-link', onclick: () => this.downloadProof() }, 'Download design preview'));
+  }
+
+  // "Men 6 × MED, 2 × LRG; Women 1 × SML"
+  shirtList(d) {
+    return [...new Set(d.shirts.map((x) => x.style))]
+      .map((st) => `${st} ${d.shirts.filter((x) => x.style === st).map((x) => `${x.qty} × ${x.size}`).join(', ')}`).join('; ');
   }
 
   // A row of sizes with a quantity box under each, for the style on screen.
@@ -1613,87 +1623,181 @@ class TeeDesigner {
     return out;
   }
 
-  async addToCart() {
-    const lines = this.lines();
-    const count = lines.reduce((n, l) => n + l.qty, 0);
-    const min = this.cfg.minQty || 1;
-    // go to the step that needs something and say what
-    const fix = (step, sel, message) => {
-      this.goto(step);
-      this.cartError.textContent = message;
-      const el = this.panelBody.querySelector(sel);
-      if (el) el.focus({ preventScroll: true });
-    };
-    if (!count) return fix(0, '.ftd-sizes input:not(:disabled)', 'Enter how many shirts you need under each size.');
-    if (!this.prints().length) return fix(1, '.ftd-areas input', 'Your shirt is blank. Add an image or some text first.');
-    const err = this.cartError;
-    err.textContent = '';
-    if (count < min) return void (err.textContent = `The minimum order is ${min} shirts. You have ${count}.`);
-    if (this.demo) return void (err.textContent = 'This is a preview on a stand-in product. Add to cart works once the T-shirt product is on the Online Store.');
-    const btn = this.cartBtn;
-    const label = btn.textContent;
+  // Go to the step that needs something and say what.
+  fix(step, sel, message) {
+    if (this.step !== step) this.goto(step);
+    this.cartError.textContent = message;
+    const el = this.panelBody.querySelector(sel);
+    if (el) el.focus({ preventScroll: step !== 3 });
+    return false;
+  }
+
+  // Whether the design on screen can go in the request.
+  designReady() {
+    if (!this.lines().length) return this.fix(0, '.ftd-sizes input:not(:disabled)', 'Enter how many shirts you need under each size.');
+    if (!this.prints().length) return this.fix(1, '.ftd-areas input', 'Your shirt is blank. Add an image or some text first.');
+    if (this.demo) return this.fix(this.step, '', 'This is a preview on a stand-in product. Requests work on the real T-shirt product.');
+    return true;
+  }
+
+  // Shopify stores files that come with a cart line, and a theme has no other
+  // way to upload. So add one line with the files, keep their links, and take
+  // the line straight back out: nothing stays in the customer's cart.
+  async uploadFiles(variantId, files) {
     const { cartAdd, cartChange } = this.cfg.routes;
-    const json = { 'Content-Type': 'application/json', Accept: 'application/json' };
-    btn.disabled = true;
-    btn.textContent = 'Preparing your design…';
+    const fd = new FormData();
+    fd.append('id', variantId);
+    fd.append('quantity', 1);
+    for (const [k, f] of files) fd.append(`properties[_${k}]`, f);
+    const res = await fetch(cartAdd + '.js', { method: 'POST', body: fd, headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+    const added = await res.json();
+    if (!res.ok) throw new Error(added.description || added.message || 'Could not upload your artwork.');
+    const item = added.items ? added.items[0] : added;
+    const clear = () => fetch(cartChange + '.js', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ id: item.key, quantity: 0 }),
+    }).then((x) => x.ok, () => false);
+    if (!(await clear())) await clear();
+    const links = Object.fromEntries(files.map(([k]) => [k, (item.properties || {})['_' + k]]));
+    if (Object.values(links).some((v) => !/^https?:/.test(v || ''))) throw new Error('Could not upload your artwork. Please try again.');
+    return links;
+  }
+
+  // Upload the design on screen and add it to the request.
+  async keepDesign() {
+    const lines = this.lines();
+    this.newId();
+    const { 'Shirt colour': colour, ...spec } = this.spec();
+    const files = [['Design proof', new File([await this.proof()], `${this.designId}-proof.png`, { type: 'image/png' })], ...(await this.artworkFiles())];
+    const design = {
+      id: this.designId,
+      colour,
+      print: this.printOption(),
+      shirts: lines.map((l) => ({ style: l.g.label, garment: this.styleOf(l.g).garment || '', size: l.s.size, qty: l.qty, price: l.variant.price })),
+      spec,
+      files: await this.uploadFiles(lines[0].variant.id, files),
+    };
+    this.request.designs.push(design);
+    this.saveRequest();
+    // keep the artwork for the next design, but not the quantities
+    this.state.qty = {};
+    this.forgetQty();
+  }
+
+  // Run something slow behind a button, showing what goes wrong.
+  async working(btn, label, job) {
+    const was = btn.textContent;
+    const all = [...this.root.querySelectorAll('.fkd-panel button')].filter((b) => !b.disabled);
+    this.cartError.textContent = '';
+    for (const b of all) b.disabled = true;
+    btn.textContent = label;
     try {
-      this.newId();
-      await this.readCart();
-      const number = this.inCart.designs + 1;
-      // Customers only see the colour and design number (style and size come from the variant).
-      // A name starting with _ is hidden in the cart and checkout but stays on
-      // the order for production.
-      const { 'Shirt colour': colour, ...spec } = this.spec();
-      const hide = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => ['_' + k, v]));
-      const props = { Colour: colour, Design: String(number), ...hide({ 'Design ID': this.designId, ...spec }) };
-      if (this.state.notes.trim()) props._Notes = this.state.notes.trim();
-      props._design = JSON.stringify({
-        style: this.state.style,
-        shirt: this.state.shirt,
-        images: Object.fromEntries(AREA_IDS.filter((id) => this.art.has(id)).map((id) => [id, this.state.images[id]])),
-        texts: this.state.texts,
-      });
-      const files = [['Design proof', new File([await this.proof()], `${this.designId}-proof.png`, { type: 'image/png' })], ...(await this.artworkFiles())].map(([k, f]) => ['_' + k, f]);
-      btn.textContent = 'Uploading artwork…';
-      const garment = (l) => (this.styleOf(l.g).garment ? { _Garment: this.styleOf(l.g).garment } : {});
-      // the first size carries the files; the others reuse their links
-      const fd = new FormData();
-      fd.append('id', lines[0].variant.id);
-      fd.append('quantity', lines[0].qty);
-      for (const [k, v] of [...Object.entries({ ...garment(lines[0]), ...props }), ...files]) fd.append(`properties[${k}]`, v);
-      const res = await fetch(cartAdd + '.js', { method: 'POST', body: fd, headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
-      const first = await res.json();
-      if (!res.ok) throw new Error(first.description || first.message || 'Could not add to cart.');
-      const item = first.items ? first.items[0] : first;
-      if (lines.length > 1) {
-        const shared = { ...props };
-        for (const [k] of files) if (item.properties && item.properties[k]) shared[k] = item.properties[k];
-        const res2 = await fetch(cartAdd + '.js', {
-          method: 'POST',
-          headers: json,
-          body: JSON.stringify({ items: lines.slice(1).map((l) => ({ id: l.variant.id, quantity: l.qty, properties: { ...garment(l), ...shared } })) }),
-        });
-        if (!res2.ok) {
-          const j = await res2.json().catch(() => ({}));
-          // take the first size back out so trying again doesn't double it
-          if (item.key && cartChange) await fetch(cartChange + '.js', { method: 'POST', headers: json, body: JSON.stringify({ id: item.key, quantity: 0 }) }).catch(() => null);
-          throw new Error(j.description || j.message || 'Could not add every size to the cart.');
-        }
-      }
-      // keep the design for another colour, but not the quantities just added
-      this.state.qty = {};
-      this.forgetQty();
-      this.added = number;
-      this.inCart = { shirts: this.inCart.shirts + count, designs: number };
-      this.refreshCartIcon();
-      btn.disabled = false;
-      btn.textContent = label;
-      this.showAdded(number, count);
+      await job();
     } catch (e) {
-      err.textContent = e.message || 'Something went wrong. Please try again.';
-      btn.disabled = false;
-      btn.textContent = label;
+      for (const b of all) b.disabled = false;
+      btn.textContent = was;
+      this.cartError.textContent = e.message || 'Something went wrong. Please try again.';
     }
+  }
+
+  another(btn) {
+    if (!this.designReady()) return;
+    this.working(btn, 'Saving your design…', async () => {
+      await this.keepDesign();
+      this.goto(0);
+    });
+  }
+
+  sendRequest() {
+    const { designs, customer } = this.request;
+    const unsent = this.lines();
+    if ((unsent.length || !designs.length) && !this.designReady()) return;
+    const min = this.cfg.minQty || 1;
+    const { count } = this.estimate([...designs, { shirts: unsent.map((l) => ({ qty: l.qty, price: 0 })) }]);
+    if (count < min) return void this.fix(0, '.ftd-sizes input:not(:disabled)', `The minimum order is ${min} shirts. You have ${count}.`);
+    if (!customer.name.trim()) return void this.fix(3, '[name="name"]', 'Enter your name.');
+    if (!/^\S+@\S+\.\S+$/.test(customer.email.trim())) return void this.fix(3, '[name="email"]', 'Enter your email address, so we can reply.');
+    const form = document.getElementById(this.root.id + '-request');
+    if (!form) return void this.fix(3, '', "Requests can't be sent from this page.");
+    this.working(this.cartBtn, 'Sending your request…', async () => {
+      if (unsent.length) await this.keepDesign();
+      const number = 'REQ-' + Date.now().toString(36).toUpperCase();
+      const est = this.estimate(this.request.designs);
+      this.request.pending = { number, count: est.count, total: est.total, email: customer.email.trim() };
+      this.saveRequest();
+      const set = (k, v) => { form.elements[`contact[${k}]`].value = v; };
+      set('name', customer.name.trim());
+      set('email', customer.email.trim());
+      set('phone', customer.phone.trim());
+      set('body', this.requestText(number));
+      // Shopify emails the form to the store and brings the customer back here
+      form.requestSubmit();
+      // still here after a while (a closed spam check, say): let them try again
+      setTimeout(() => this.change(), 15000);
+    });
+  }
+
+  // The request as the store reads it in the email.
+  requestText(number) {
+    const money = (c) => formatMoney(c, this.cfg.moneyFormat);
+    const { designs } = this.request;
+    const est = this.estimate(designs);
+    const out = [
+      `T-SHIRT ORDER REQUEST ${number}`,
+      `${est.count} ${est.count === 1 ? 'shirt' : 'shirts'}, ${designs.length} ${designs.length === 1 ? 'design' : 'designs'}`,
+      `Estimated total: ${money(est.total)}${est.off ? ` (${money(est.full)} less ${est.off}%)` : ''}`,
+      'Not paid. The customer is waiting for your confirmation.',
+    ];
+    designs.forEach((d, i) => {
+      out.push('', `--- DESIGN ${i + 1} (${d.id}) ---`, `Shirt colour: ${d.colour}`, `Print: ${d.print}`);
+      for (const style of new Set(d.shirts.map((x) => x.style))) {
+        const list = d.shirts.filter((x) => x.style === style);
+        out.push(`${style}${list[0].garment ? ` (${list[0].garment})` : ''}: ${list.map((x) => `${x.qty} × ${x.size}`).join(', ')}`);
+      }
+      out.push(`Price per shirt: ${money(d.shirts[0].price)}`);
+      for (const [k, v] of Object.entries(d.spec)) out.push(`${k}: ${v}`);
+      for (const [k, v] of Object.entries(d.files)) out.push(`${k}: ${v}`);
+    });
+    if (this.state.notes.trim()) out.push('', `Notes: ${this.state.notes.trim()}`);
+    return out.join('\n');
+  }
+
+  // Back from sending: confirm it, or say that it didn't go.
+  afterSending() {
+    const form = document.getElementById(this.root.id + '-request');
+    if (!form) return;
+    const { pending } = this.request;
+    if ('sent' in form.dataset) {
+      // drop ?contact_posted, so a reload doesn't confirm twice
+      const url = new URL(location.href);
+      url.searchParams.delete('contact_posted');
+      url.hash = '';
+      history.replaceState(null, '', url);
+      this.request.designs = [];
+      delete this.request.pending;
+      this.saveRequest();
+      this.state.qty = {};
+      this.state.notes = '';
+      this.change();
+      this.showSent(pending);
+    } else if ('failed' in form.dataset && this.request.designs.length) {
+      this.goto(3);
+      this.cartError.textContent = "Your request wasn't sent. Check your email address and try again. Your designs are saved.";
+    }
+  }
+
+  showSent(r) {
+    const money = (c) => formatMoney(c, this.cfg.moneyFormat);
+    const close = () => dialog.close();
+    const dialog = h('dialog', { class: 'ftd-added', 'aria-labelledby': 'ftd-sent-title' },
+      h('h2', { id: 'ftd-sent-title', text: 'Order request sent' }),
+      r ? h('p', null, 'Request ', h('strong', { text: r.number }), h('br'), `${r.count} ${r.count === 1 ? 'shirt' : 'shirts'}, estimated ${money(r.total)}`) : null,
+      h('p', { text: `We'll check your request and contact you${r ? ` at ${r.email}` : ''} to confirm the price and delivery. You haven't been charged.` }),
+      h('button', { type: 'button', class: 'fkd-btn fkd-btn--primary fkd-btn--block', onclick: close }, 'Done'));
+    dialog.addEventListener('close', () => dialog.remove());
+    this.root.appendChild(dialog);
+    dialog.showModal();
   }
 }
 

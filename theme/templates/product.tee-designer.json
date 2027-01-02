@@ -8,8 +8,6 @@
         "intro": "<p>Upload your artwork, add text and see it on the shirt in 3D.</p>",
         "upload_note": "Add an image to any of these areas. Left and right are as worn.",
         "quality_note": "Small, blurry or screenshot images won't print well. Use the original file, at least 2000 pixels wide for large prints, or an SVG.",
-        "production_note": "Our team checks every design before printing.",
-        "cta": "Add to cart",
         "proof_title": "FITZ custom T-shirt · design proof",
         "garment": "AS Colour Block Tubular Tee 5050T",
         "shirt_colours": "White #FFFFFF\nWhite Marle #E4E4E6\nEcru #E4E0D4\nBone #D1CDCA\nKhaki #AD8F69\nWalnut #6B5A4A\nYellow #E8C045\nOrange #E56929\nRed #BB1016\nBurgundy #512024\nCharity Pink #D56793\nPurple #603E71\nBright Royal #395793\nNavy #1E202C\nKelly Green #027D4F\nForest Green #355138\nArmy #4E4A36\nGrey Marle #A4A4A2\nCoal #323031\nBlack #000000",
@@ -27,7 +25,8 @@
         "preview_sleeve": 5,
         "accent_color": "#FFD100",
         "accent_text_color": "#111214",
-        "stage_color": "#5B616A"
+        "stage_color": "#5B616A",
+        "send_label": "Send order request"
       }
     }
   },

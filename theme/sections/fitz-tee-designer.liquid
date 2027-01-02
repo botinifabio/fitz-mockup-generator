@@ -73,8 +73,8 @@
           "intro": {{ section.settings.intro | json }},
           "uploadNote": {{ section.settings.upload_note | json }},
           "qualityNote": {{ section.settings.quality_note | json }},
-          "productionNote": {{ section.settings.production_note | json }},
-          "cta": {{ section.settings.cta | json }},
+          "send": {{ section.settings.send_label | json }},
+          "requestNote": {{ section.settings.request_note | json }},
           "proofTitle": {{ section.settings.proof_title | json }}
         },
         "routes": {
@@ -86,6 +86,19 @@
     </script>
     <noscript><p class="fkd-fatal">Please turn on JavaScript to use the T-shirt designer.</p></noscript>
   {%- endif -%}
+</div>
+
+{%- comment -%} The designer fills this in to send an order request. Shopify emails it to the store. {%- endcomment -%}
+{%- assign request_id = 'FitzTeeDesigner-' | append: section.id | append: '-request' -%}
+<div hidden>
+  {%- form 'contact', id: request_id -%}
+    {%- if form.posted_successfully? -%}<script>document.getElementById({{ request_id | json }}).dataset.sent = '';</script>{%- endif -%}
+    {%- if form.errors -%}<script>document.getElementById({{ request_id | json }}).dataset.failed = '';</script>{%- endif -%}
+    <input type="hidden" name="contact[name]">
+    <input type="hidden" name="contact[email]">
+    <input type="hidden" name="contact[phone]">
+    <textarea name="contact[body]"></textarea>
+  {%- endform -%}
 </div>
 
 <script type="module" src="{{ 'fitz-tee-designer.js' | asset_url }}"></script>
@@ -137,16 +150,16 @@
       "default": "Small, blurry or screenshot images won't print well. Use the original file, at least 2000 pixels wide for large prints, or an SVG."
     },
     {
-      "type": "textarea",
-      "id": "production_note",
-      "label": "Note before checkout",
-      "default": "Our team checks every design before printing."
+      "type": "text",
+      "id": "send_label",
+      "label": "Send request button",
+      "default": "Send order request"
     },
     {
-      "type": "text",
-      "id": "cta",
-      "label": "Add to cart button",
-      "default": "Add to cart"
+      "type": "textarea",
+      "id": "request_note",
+      "label": "Note about the estimate",
+      "default": "This is an estimate. We'll check your request and contact you to confirm the price and delivery before you pay."
     },
     {
       "type": "text",

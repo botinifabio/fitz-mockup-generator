@@ -210,3 +210,8 @@
 .ftd .ftd-crop__nav { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
 .ftd .ftd-crop__nav .ftd-link { margin-right: auto; align-self: center; }
 .ftd .ftd-crop__nav .fkd-btn--primary { flex: 0 1 130px; }
+
+.ftd .ftd-input { display: grid; gap: 6px; }
+.ftd .ftd-input input { box-sizing: border-box; width: 100%; min-height: 46px; padding: 8px 12px; border: 1px solid #cfd0cb; border-radius: 8px; background: var(--fkd-paper); color: var(--fkd-ink); font: inherit; font-size: 16px; }
+.ftd .ftd-notice .fkd-link { display: inline; font-size: inherit; font-weight: 600; }
+.ftd .fkd-btn:disabled { cursor: default; opacity: 0.6; }

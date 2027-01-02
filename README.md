@@ -22,15 +22,19 @@ Four steps (Style, Images, Text, Check order) with the running price always in v
    Quantities are on the same step: sizes across the top with a quantity box under each, for the style on screen. Quantities for the other style are listed underneath, and one order can mix both when the shirt colour comes in both. "View size chart" opens the chart image (`theme/assets/fitz-tee-size-chart.jpg`, or one picked in the section settings). Sizes and prices come from the product's variants (options `Fit`, `Size` and `Print`; `Fit` is `Men` or `Women`).
 2. **Images**: left chest, right chest, across the chest, across the back, left sleeve, right sleeve. A notice asks for high-resolution files, and each image gets its own warning when it is too small for its print size. Customers drag an image on the shirt to move it (arrow keys on "Reset position" do the same) and pinch it or use a slider to resize it; prints stay on their own panel. Each image also has a crop tool, background removal (with strength, and Auto / Clear all / Keep all for gaps inside the design), and colour: original, one colour, or swapping individual colours found in the image.
 3. **Text**: up to 8 text blocks in any of those areas, 30 Google Fonts, colour, outline and size, dragged into place like images.
-4. **Check order**: the order in plain words with a Change link for each part, notes, a preview download and Add to cart.
+4. **Check order**: the order in plain words with a Change link for each part, notes, a preview download and Send order request.
 
-**Several designs.** After Add to cart the page stays open and offers "Make another design", which keeps the artwork and clears the quantities. Each design gets a number the customer sees in the cart (`Design: 2`), and shirts already in the cart count towards the quantity discount shown.
+**Order requests, not payments.** The last step shows an estimate, asks for name, email and phone, and sends a request. The theme submits a standard Shopify contact form (in `sections/fitz-tee-designer.liquid`), so the request arrives at the store's contact email with every design, size, price and artwork link. The store creates the order itself. After sending, Shopify returns the customer to the page, which shows a confirmation with the request number.
 
-**Pricing.** The `Print` option has six values: `Front or back`, `Front and back`, and each of those with ` + 1 sleeve` or ` + 2 sleeves`. The designer picks the value that matches the design, so change prices on the variants in Shopify. Any number of front prints counts as one side; a sleeve-only design is charged as `Front or back` plus its sleeves. The quantity discount shown on the page comes from the section settings (`bulk_over`, `bulk_percent`) and must match the automatic discount in Shopify, which does the actual charging.
+**Several designs.** "Save and make another design" keeps the artwork, clears the quantities and adds the design to the request. Saved designs live in the browser (`fitz-tee-designer:request`) until sent, and all count towards the quantity discount.
+
+**Uploads.** A theme can only store customer files through a cart line, so the designer adds one line with the files, keeps the links, and removes the line again (`uploadFiles`). This needs the product to stay on the Online Store channel and in stock.
+
+**Pricing.** The `Print` option has six values: `Front or back`, `Front and back`, and each of those with ` + 1 sleeve` or ` + 2 sleeves`. The designer picks the value that matches the design, so change prices on the variants in Shopify. Any number of front prints counts as one side; a sleeve-only design is charged as `Front or back` plus its sleeves. The quantity discount shown on the page comes from the section settings (`bulk_over`, `bulk_percent`) and is part of the estimate.
 
 **Preview mode.** On a product without a `Print` option the page shows sizes and prices from the section settings and refuses add to cart.
 
-Each size becomes one cart line. Customers see the style, size, print and colour. Everything for production is a line property starting with `_`, which Shopify hides in the cart and checkout and keeps on the order: garment, design ID, one plain-language line per print area (size in cm, colours, offsets), notes, a design proof, every original upload, and a transparent print-ready PNG for images the customer edited.
+Each design in the request lists the garment, design ID, one plain-language line per print area (size in cm, colours, offsets), and links to a design proof, every original upload, and a transparent print-ready PNG for images the customer edited.
 
 Background removal works on plain backgrounds (`src/artwork.js`), not on busy photos.
 

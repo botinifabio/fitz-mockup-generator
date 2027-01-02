@@ -9,7 +9,7 @@
 <style>body{margin:0;font-family:system-ui,sans-serif}.fkd{--fkd-stage:#5B616A}</style>
 </head>
 <body>
-<div class="fkd ftd" data-fitz-tee-designer data-three-url="./three.module.min.js" data-model-url="./fitz-kit-model.bin">
+<div class="fkd ftd" id="Demo" data-fitz-tee-designer data-three-url="./three.module.min.js" data-model-url="./fitz-kit-model.bin">
 <script type="application/json">
 {
  "product": {
@@ -929,8 +929,6 @@
   "heading": "Design your T-shirt",
   "intro": "<p>Upload your artwork, add text and see it on the shirt in 3D.</p>",
   "uploadNote": "Add an image to any of these areas. Left and right are as worn.",
-  "productionNote": "Our team checks every design before printing.",
-  "cta": "Add to cart",
   "proofTitle": "FITZ custom T-shirt · design proof",
   "qualityNote": "Small, blurry or screenshot images won't print well. Use the original file, at least 2000 pixels wide for large prints, or an SVG."
  },
@@ -970,6 +968,7 @@
 }
 </script>
 </div>
+<div hidden><form id="Demo-request" method="get" action="/sent"><input name="contact[name]"><input name="contact[email]"><input name="contact[phone]"><textarea name="contact[body]"></textarea></form></div>
 <script type="module" src="../theme/assets/fitz-tee-designer.js"></script>
 </body>
 </html>
