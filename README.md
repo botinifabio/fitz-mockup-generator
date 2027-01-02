@@ -19,7 +19,7 @@ A second, separate product page for basic printed T-shirts (`/products/custom-pr
 1. **Shirt**: colour, from a list in the section settings (`Name #hex` per line).
 2. **Images**: left chest, right chest, across the chest, across the back, left sleeve, right sleeve. A notice asks for high-resolution files, and each image gets its own warning when it is too small for its print size. Each image has size and position controls, background removal (with strength, and Auto / Clear all / Keep all for gaps inside the design), and colour: original, one colour, or swapping individual colours found in the image.
 3. **Text**: up to 8 text blocks in any of those areas, 30 Google Fonts, colour, outline, size and position.
-4. **Order**: a quantity per size, with a size guide. Sizes and prices come from the product's variants (options `Size` and `Print`).
+4. **Order**: a quantity per size, with a size guide. "View size chart" here and on the Shirt step opens the chart image (`theme/assets/fitz-tee-size-chart.jpg`, or an image picked in the section settings). Sizes and prices come from the product's variants (options `Size` and `Print`).
 
 **Pricing.** The `Print` option has six values: `Front or back`, `Front and back`, and each of those with ` + 1 sleeve` or ` + 2 sleeves`. The designer picks the value that matches the design, so change prices on the variants in Shopify. Any number of front prints counts as one side; a sleeve-only design is charged as `Front or back` plus its sleeves. The quantity discount shown on the page comes from the section settings (`bulk_over`, `bulk_percent`) and must match the automatic discount in Shopify, which does the actual charging.
 

@@ -726,7 +726,8 @@ class TeeDesigner {
   panel_shirt() {
     return h('div', { class: 'fkd-pane' },
       this.swatches('Shirt colour', this.shirtColours, this.state.shirt, (c) => { this.state.shirt = c; this.change(); }, false),
-      this.copy.shirtNote ? h('p', { class: 'fkd-note', text: this.copy.shirtNote }) : null);
+      this.copy.shirtNote ? h('p', { class: 'fkd-note', text: this.copy.shirtNote }) : null,
+      this.sizeChartLink());
   }
 
   panel_images() {
@@ -913,6 +914,27 @@ class TeeDesigner {
     if (el) el.scrollTop = y;
   }
 
+  sizeChartLink() {
+    if (!this.cfg.sizeChart) return null;
+    return h('button', { type: 'button', class: 'ftd-link', 'aria-haspopup': 'dialog', onclick: () => this.openSizeChart() }, 'View size chart');
+  }
+
+  openSizeChart() {
+    if (!this.sizeChart) {
+      const close = () => this.sizeChart.close();
+      const guide = Object.entries(this.cfg.sizeGuide || {}).map(([s, m]) => `${s} ${m}`).join(', ');
+      this.sizeChart = h('dialog', { class: 'ftd-chart', 'aria-label': 'Size chart', onclick: (e) => e.target === this.sizeChart && close() },
+        h('div', { class: 'ftd-chart__head' },
+          h('strong', { text: 'Size chart' }),
+          h('button', { type: 'button', class: 'ftd-chart__close', 'aria-label': 'Close size chart', onclick: close }, '×')),
+        h('div', { class: 'ftd-chart__scroll', tabindex: 0, role: 'group', 'aria-label': 'Size chart image' },
+          h('img', { src: this.cfg.sizeChart, alt: `Size chart, body width × length. ${guide}` })),
+        h('p', { class: 'fkd-note ftd-chart__hint', text: 'Swipe sideways to see every size.' }));
+      this.root.appendChild(this.sizeChart);
+    }
+    this.sizeChart.showModal();
+  }
+
   panel_order() {
     const st = this.state;
     const min = this.cfg.minQty || 1;
@@ -950,6 +972,7 @@ class TeeDesigner {
       b.percent ? h('p', { class: 'ftd-notice' }, h('strong', { text: `${b.percent}% off ` }), `when you order more than ${b.over} shirts, in any mix of sizes.`) : null,
       blurry.length ? h('p', { class: 'fkd-note ftd-warn', text: `Low resolution: ${blurry.map((p) => p.area.label.toLowerCase()).join(', ')}. The print will look blurry unless you upload a larger image.` }) : null,
       Object.keys(guide).length ? h('p', { class: 'fkd-note', text: 'Measurements are body width × length, laid flat, and can vary by 2.5 cm.' }) : null,
+      this.sizeChartLink(),
       this.groups.map((g) =>
         this.field(g.label, h('div', { class: 'ftd-qtys' }, g.sizes.map((s) => row(g, s))))),
       this.field('Order notes',

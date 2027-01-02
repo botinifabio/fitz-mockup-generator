@@ -49,6 +49,7 @@
         "minQty": {{ section.settings.min_qty | json }},
         "shirtColours": {{ section.settings.shirt_colours | json }},
         "sizeGuide": {{ section.settings.size_guide | json }},
+        "sizeChart": {% if section.settings.size_chart != blank %}{{ section.settings.size_chart | image_url: width: 1600 | json }}{% else %}{{ 'fitz-tee-size-chart.jpg' | asset_url | json }}{% endif %},
         "bulk": { "over": {{ section.settings.bulk_over | json }}, "percent": {{ section.settings.bulk_percent | json }} },
         "preview": { "one": {{ section.settings.preview_one | json }}, "both": {{ section.settings.preview_both | json }}, "sleeve": {{ section.settings.preview_sleeve | json }} },
         "copy": {
@@ -162,6 +163,12 @@
       "label": "Size guide",
       "default": "SML: 47 × 72.5 cm\nMED: 52 × 75.5 cm\nLRG: 57 × 78.5 cm\nXLG: 62 × 81.5 cm\n2XL: 67 × 83.5 cm\n3XL: 72 × 86.5 cm\n4XL: 77 × 87 cm\n5XL: 82 × 88 cm",
       "info": "One per line: size, colon, measurements."
+    },
+    {
+      "type": "image_picker",
+      "id": "size_chart",
+      "label": "Size chart image",
+      "info": "Leave empty to use the AS Colour 5050T chart."
     },
     {
       "type": "range",

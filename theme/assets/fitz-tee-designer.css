@@ -92,3 +92,43 @@
 .ftd .fkd-summary__price s { color: var(--fkd-muted); }
 .ftd .fkd-chip { white-space: nowrap; }
 @media (max-width: 480px) { .ftd .fkd-chip { padding: 6px 9px; font-size: 12px; } }
+
+.ftd .ftd-link {
+  align-self: flex-start;
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fkd-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.ftd .ftd-link:focus-visible { outline: 2px solid var(--fkd-ink); outline-offset: 2px; }
+
+.ftd .ftd-chart {
+  box-sizing: border-box;
+  width: min(960px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100vh - 24px);
+  margin: auto;
+  padding: 0 16px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--fkd-ink);
+}
+.ftd .ftd-chart::backdrop { background: rgba(0, 0, 0, 0.6); }
+.ftd .ftd-chart__head { display: flex; align-items: center; justify-content: space-between; min-height: 56px; }
+.ftd .ftd-chart__close { width: 44px; height: 44px; margin-right: -10px; border: 0; background: none; color: inherit; font-size: 28px; line-height: 1; cursor: pointer; }
+.ftd .ftd-chart__scroll { overflow-x: auto; overscroll-behavior: contain; }
+.ftd .ftd-chart__scroll img { display: block; width: 100%; height: auto; }
+.ftd .ftd-chart__hint { display: none; margin-top: 10px; }
+@media (max-width: 640px) {
+  .ftd .ftd-chart__scroll img { width: 660px; max-width: none; }
+  .ftd .ftd-chart__hint { display: block; }
+}
