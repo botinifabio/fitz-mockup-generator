@@ -140,3 +140,5 @@
   .ftd .ftd-chart__scroll img { width: auto; max-width: 100%; max-height: calc(100vh - 110px); }
 }
 @media (max-width: 989px) { .ftd .fkd-summary { gap: 14px; } .ftd .fkd-summary__price { flex-shrink: 0; max-width: 52%; text-align: right; } }
+/* phones: keep the view buttons off the collar */
+@media (max-width: 989px) { .ftd .fkd-stage__views { top: auto; bottom: 8px; } }
