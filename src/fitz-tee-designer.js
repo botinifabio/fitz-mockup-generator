@@ -1,9 +1,9 @@
 /*
  * Fitz T-shirt Designer
  * A 3D printed T-shirt customiser for Shopify product pages.
- * Customers pick a shirt colour, upload artwork for the left chest, right
- * chest, across the chest and across the back, remove its background, change
- * its colours, add text, then order any mix of sizes.
+ * Customers pick a shirt colour, upload artwork for the chest, back and
+ * sleeves, remove its background, change its colours, add text, then order
+ * any mix of sizes. The price follows where the design prints.
  *
  * The 3D shirt and viewer come from the kit designer's source.
  */
@@ -20,17 +20,27 @@ const STORAGE_KEY = 'fitz-tee-designer:v1';
 // Print areas in centimetres on the adult shirt. across: + is towards the
 // wearer's left. down: from the neckline to the middle of the print.
 const AREAS = {
-  'chest-left': { label: 'Left chest', face: 'front', across: 9.5, down: 14, size: 9, max: 12, box: [9, 9] },
-  'chest-right': { label: 'Right chest', face: 'front', across: -9.5, down: 14, size: 9, max: 12, box: [9, 9] },
-  front: { label: 'Across the chest', face: 'front', across: 0, down: 23, size: 28, max: 34, box: [28, 20] },
-  back: { label: 'Across the back', face: 'back', across: 0, down: 22, size: 28, max: 34, box: [28, 24] },
+  'chest-left': { label: 'Left chest', face: 'front', across: 9.5, down: 14, size: 9, max: 12 },
+  'chest-right': { label: 'Right chest', face: 'front', across: -9.5, down: 14, size: 9, max: 12 },
+  front: { label: 'Across the chest', face: 'front', across: 0, down: 23, size: 28, max: 34 },
+  back: { label: 'Across the back', face: 'back', across: 0, down: 22, size: 28, max: 34 },
+  'sleeve-left': { label: 'Left sleeve', face: 'sleeve-left', side: 1, size: 7, max: 10 },
+  'sleeve-right': { label: 'Right sleeve', face: 'sleeve-right', side: -1, size: 7, max: 10 },
 };
 const AREA_IDS = Object.keys(AREAS);
 
-const SHIRT_COLOURS = [
-  ['White', '#FFFFFF'], ['Black', '#16171A'], ['Navy', '#14204A'], ['Grey marle', '#B9BCC1'], ['Charcoal', '#3A3D43'],
-  ['Red', '#C8172B'], ['Royal', '#1F49B6'], ['Bottle green', '#154A32'], ['Gold', '#F2B705'], ['Sand', '#D8CBB3'],
-];
+const SHIRT_COLOURS = [['White', '#FFFFFF'], ['Black', '#16171A']]; // used if the section has no list
+
+// Values of the product's Print option: sides printed, then sleeves printed.
+const PRINT_OPTION = {
+  '1/0': 'Front or back', '2/0': 'Front and back',
+  '1/1': 'Front or back + 1 sleeve', '2/1': 'Front and back + 1 sleeve',
+  '1/2': 'Front or back + 2 sleeves', '2/2': 'Front and back + 2 sleeves',
+};
+
+// Print resolution in dots per inch: below LOW looks blurry, below GOOD soft.
+const DPI_LOW = 100;
+const DPI_GOOD = 150;
 
 const INKS = [
   ['Black', '#111214'], ['White', '#FFFFFF'], ['Fitz yellow', '#FFD100'], ['Gold', '#C9A227'], ['Orange', '#F26B1D'],
@@ -134,23 +144,6 @@ function textArt(t) {
   return { canvas: trim(c), cap };
 }
 
-function guideArt(label, [w, hh], light) {
-  const s = 24;
-  const c = makeCanvas(w * s, hh * s);
-  const ctx = c.getContext('2d');
-  const ink = light ? 'rgba(17,18,20,0.5)' : 'rgba(255,255,255,0.62)';
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = 5;
-  ctx.setLineDash([20, 14]);
-  ctx.strokeRect(6, 6, c.width - 12, c.height - 12);
-  ctx.fillStyle = ink;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `600 ${w < 12 ? 30 : 46}px system-ui, sans-serif`;
-  ctx.fillText(label, c.width / 2, c.height / 2);
-  return c;
-}
-
 /* ------------------------------------------------------------------ */
 /* 3D shirt                                                            */
 /* ------------------------------------------------------------------ */
@@ -187,6 +180,10 @@ class TeeModel {
   frameAt(area, dx, dy) {
     const k = this.kit;
     const r = (v) => Math.round(v * 10) / 10;
+    if (area.side) {
+      const c = k.sleeve[area.side];
+      return k.frame([area.side * 90, r(c[1] + 3.5 + dy), r(c[2] - area.side * dx)], [-area.side, 0, 0], new Set([area.side > 0 ? 'sleeveL' : 'sleeveR']));
+    }
     if (area.face === 'back') return k.frame([r(area.across - dx), r(k.neckBack - area.down + dy), -90], [0, 0, 1], new Set(['back']));
     return k.frame([r(area.across + dx), r(k.neckFront - area.down + dy), 90], [0, 0, -1], new Set(['front']));
   }
@@ -239,6 +236,21 @@ class TeeDesigner {
     this.textCache = new Map();
     this.step = 0;
     this.shirtColours = (config.shirtColours && config.shirtColours.length ? config.shirtColours : SHIRT_COLOURS).map(([n, c]) => [n, c.toUpperCase()]);
+    // On a product without a Print option (a stand-in for previews) show the
+    // sizes and prices from the section settings, and don't sell it.
+    const pv = config.preview || {};
+    this.demo = this.optionIndex('print') < 0 && !!(pv.sizes || []).length;
+    if (this.demo) {
+      config.product = {
+        title: config.product.title,
+        options: ['Size', 'Print'],
+        variants: pv.sizes.flatMap((size) =>
+          Object.entries(PRINT_OPTION).map(([k, name]) => {
+            const [sides, sleeves] = k.split('/').map(Number);
+            return { id: 0, available: true, options: [size, name], price: ((sides > 1 ? pv.both : pv.one) + sleeves * pv.sleeve) * 100 };
+          })),
+      };
+    }
     this.groups = this.sizeGroups();
     this.state = this.defaultState();
   }
@@ -302,7 +314,7 @@ class TeeDesigner {
       swapColours(d.data, max === 1200 ? palette : art.palette, im.map);
     }
     ctx.putImageData(d, 0, 0);
-    return { canvas: trim(c), palette };
+    return { canvas: trim(c), palette, scale: c.width / (art.img.naturalWidth || c.width) };
   }
 
   artFor(id) {
@@ -314,6 +326,7 @@ class TeeDesigner {
       const out = this.process(art, im, 1200);
       art.canvas = out.canvas;
       art.palette = out.palette;
+      art.scale = out.scale;
       art.key = key;
     }
     return art;
@@ -338,6 +351,11 @@ class TeeDesigner {
     this.state.images[id] = { ...this.defaultImage(id), size, dx, dy, cut: bg.uniform };
   }
 
+  // Dots per inch of the uploaded image at its printed width. SVGs are sharp at any size.
+  dpi(art, w) {
+    return art.file.type === 'image/svg+xml' ? Infinity : Math.round(art.canvas.width / art.scale / (w / 2.54));
+  }
+
   textArtFor(t) {
     const key = [t.text, t.font, t.colour, t.outline].join('|');
     const hit = this.textCache.get(t.id);
@@ -351,12 +369,12 @@ class TeeDesigner {
   prints() {
     const st = this.state;
     const out = [];
-    for (const id of ['front', 'back', 'chest-left', 'chest-right']) {
+    for (const id of ['front', 'back', 'chest-left', 'chest-right', 'sleeve-left', 'sleeve-right']) {
       const art = this.artFor(id);
       if (!art) continue;
       const im = st.images[id];
       const [w, hh] = layerSize(im, art.canvas);
-      out.push({ kind: 'image', id, area: AREAS[id], dx: im.dx, dy: im.dy, canvas: art.canvas, w, h: hh });
+      out.push({ kind: 'image', id, area: AREAS[id], dx: im.dx, dy: im.dy, canvas: art.canvas, w, h: hh, dpi: this.dpi(art, w) });
     }
     for (const t of st.texts) {
       if (!t.text.trim()) continue;
@@ -367,6 +385,12 @@ class TeeDesigner {
       out.push({ kind: 'text', id: t.id, text: t, area: AREAS[t.area], dx: t.dx, dy: t.text.includes('\n') ? dy : t.dy, canvas, w: canvas.width * s, h: canvas.height * s });
     }
     return out;
+  }
+
+  qualityText(p) {
+    const fits = Math.floor((Math.max(p.w, p.h) * p.dpi) / DPI_GOOD);
+    const fix = fits >= 4 ? `upload a larger version, or make it ${fits} cm or smaller` : 'upload a larger version';
+    return `${p.dpi < DPI_LOW ? 'This image is too low resolution and will print blurry' : 'This image may print a little soft'}: ${fix}.`;
   }
 
   // Names of print areas whose prints sit on top of each other.
@@ -386,35 +410,27 @@ class TeeDesigner {
     return pairs;
   }
 
-  paint(withGuides) {
+  paint() {
     const prints = this.prints();
-    const guides = [];
-    if (withGuides) {
-      const used = new Set(prints.map((p) => p.area));
-      for (const id of AREA_IDS) {
-        const a = AREAS[id];
-        if (used.has(a)) continue;
-        // the middle outline would run through the small chest prints
-        const area = id === 'front' ? { ...a, down: a.down + 7 } : a;
-        guides.push({ area, dx: 0, dy: 0, canvas: guideArt(a.label, a.box, luminance(this.state.shirt) > 0.5), w: a.box[0], h: a.box[1] });
-      }
-    }
-    this.model.paint(this.state.shirt, [...guides, ...prints]);
+    this.model.paint(this.state.shirt, prints);
     return prints;
   }
 
   update() {
     cancelAnimationFrame(this.raf);
     this.raf = requestAnimationFrame(() => {
-      const prints = this.paint(STEPS[this.step].id === 'images');
+      const prints = this.paint();
       if (this.warnEl) {
         const o = this.overlaps(prints)[0];
         this.warnEl.textContent = o ? `${o[0]} and ${o[1].toLowerCase()} overlap. Make one smaller or move it.` : '';
       }
       for (const [id, el] of this.dims || []) {
         const p = prints.find((x) => x.id === id);
-        el.textContent = p ? `Prints at ${num(p.w)} × ${num(p.h)} cm` : '';
+        const soft = p && p.kind === 'image' && p.dpi < DPI_GOOD;
+        el.classList.toggle('ftd-warn', !!soft);
+        el.textContent = p ? `Prints at ${num(p.w)} × ${num(p.h)} cm.` + (soft ? ' ' + this.qualityText(p) : '') : '';
       }
+      this.refreshSummary();
       this.save();
     });
   }
@@ -483,7 +499,7 @@ class TeeDesigner {
         this.stage,
         h('div', { class: 'fkd-stage__loading', text: 'Loading 3D preview…' }),
         h('div', { class: 'fkd-stage__views', role: 'group', 'aria-label': 'Camera view' },
-          view('Front', 0), view('Side', -Math.PI / 2), view('Back', Math.PI)),
+          view('Front', 0), view('Back', Math.PI), view('Left sleeve', -Math.PI / 2), view('Right sleeve', Math.PI / 2)),
         h('p', { class: 'fkd-stage__hint', html: ICONS.rotate + '<span>Drag to rotate · pinch or scroll to zoom</span>' })
       ),
       h('div', { class: 'fkd-panel' },
@@ -533,7 +549,8 @@ class TeeDesigner {
   }
 
   viewArea(id) {
-    this.viewer.view(AREAS[id].face === 'back' ? Math.PI : 0);
+    const a = AREAS[id];
+    this.viewer.view(a.side ? (-a.side * Math.PI) / 2 : a.face === 'back' ? Math.PI : 0);
   }
 
   renderFooter() {
@@ -586,12 +603,29 @@ class TeeDesigner {
     return groups;
   }
 
-  // If the product has a colour option, its variant follows the shirt colour.
-  variantOf(s) {
-    const i = this.optionIndex('colour', 'color');
-    if (i < 0) return s.variants[0];
-    const name = this.shirtName().toLowerCase();
-    return s.variants.find((v) => v.options[i].toLowerCase() === name) || null;
+  // How many sides (front, back) and sleeves the design prints on. A design
+  // on the sleeves only still pays for one side.
+  printOption() {
+    const faces = new Set(this.prints().map((p) => p.area.face));
+    const sides = (faces.has('front') ? 1 : 0) + (faces.has('back') ? 1 : 0);
+    const sleeves = (faces.has('sleeve-left') ? 1 : 0) + (faces.has('sleeve-right') ? 1 : 0);
+    return PRINT_OPTION[`${Math.max(1, sides)}/${sleeves}`];
+  }
+
+  // The variant to sell for a size: it follows where the design prints and,
+  // if the product has a colour option, the shirt colour.
+  variantOf(s, print = this.printOption()) {
+    const colourI = this.optionIndex('colour', 'color');
+    const printI = this.optionIndex('print');
+    const is = (v, i, want) => i < 0 || v.options[i].toLowerCase() === want.toLowerCase();
+    return s.variants.find((v) => is(v, colourI, this.shirtName()) && is(v, printI, print)) || null;
+  }
+
+  // Money off for larger orders. The store's automatic discount takes it off
+  // in the cart; this only shows it.
+  bulk(count) {
+    const b = this.cfg.bulk || {};
+    return b.percent && count > b.over ? b.percent : 0;
   }
 
   shirtName() {
@@ -599,21 +633,27 @@ class TeeDesigner {
   }
 
   lines() {
-    return this.groups.flatMap((g) => g.sizes.map((s) => ({ g, s, variant: this.variantOf(s), qty: this.state.qty[s.key] || 0 }))).filter((l) => l.qty > 0 && l.variant);
+    const print = this.printOption();
+    return this.groups.flatMap((g) => g.sizes.map((s) => ({ g, s, variant: this.variantOf(s, print), qty: this.state.qty[s.key] || 0 }))).filter((l) => l.qty > 0 && l.variant);
   }
 
   refreshSummary() {
     const money = (c) => formatMoney(c, this.cfg.moneyFormat);
+    const print = this.printOption();
     const lines = this.lines();
     const count = lines.reduce((n, l) => n + l.qty, 0);
     const total = lines.reduce((n, l) => n + l.qty * l.variant.price, 0);
-    const prices = (this.cfg.product.variants || []).map((v) => v.price);
-    const low = Math.min(...prices);
+    const off = this.bulk(count);
+    const each = this.groups.flatMap((g) => g.sizes.map((x) => this.variantOf(x, print))).filter(Boolean).map((v) => v.price);
+    const low = each.length ? Math.min(...each) : 0;
+    const printed = this.prints().length > 0;
     this.summaryEl.replaceChildren(
-      h('span', { class: 'fkd-summary__line', text: `${this.shirtName()} T-shirt` }),
+      h('span', { class: 'fkd-summary__line', text: `${this.shirtName()} T-shirt` + (printed ? ` · ${print.toLowerCase()}` : '') }),
       count
-        ? h('span', { class: 'fkd-summary__price' }, h('strong', { text: money(total) }), ` for ${count} ${count === 1 ? 'shirt' : 'shirts'}`)
-        : h('span', { class: 'fkd-summary__price' }, prices.length && low !== Math.max(...prices) ? 'From ' : '', h('strong', { text: prices.length ? money(low) : '' }), ' per shirt')
+        ? h('span', { class: 'fkd-summary__price' },
+            off ? h('s', { text: money(total) }) : null, off ? ' ' : null,
+            h('strong', { text: money(total * (1 - off / 100)) }), ` for ${count} ${count === 1 ? 'shirt' : 'shirts'}`, off ? ` (${off}% off)` : null)
+        : h('span', { class: 'fkd-summary__price' }, printed && low === Math.max(...each) ? '' : 'From ', h('strong', { text: money(low) }), ' per shirt')
     );
   }
 
@@ -693,6 +733,7 @@ class TeeDesigner {
     this.warnEl = h('p', { class: 'fkd-note ftd-warn', role: 'status' });
     return h('div', { class: 'fkd-pane' },
       h('p', { class: 'fkd-note', text: this.copy.uploadNote || 'Add an image to any of these areas. Left and right are as worn.' }),
+      this.copy.qualityNote ? h('p', { class: 'ftd-notice' }, h('strong', { text: 'Use high-resolution images. ' }), this.copy.qualityNote) : null,
       this.warnEl,
       h('div', { class: 'fkd-layers' }, AREA_IDS.map((id) => this.imageCard(id))));
   }
@@ -876,6 +917,9 @@ class TeeDesigner {
     const st = this.state;
     const min = this.cfg.minQty || 1;
     this.cartError = h('p', { class: 'fkd-error', role: 'alert' });
+    const guide = this.cfg.sizeGuide || {};
+    const b = this.cfg.bulk || {};
+    const blurry = this.prints().filter((p) => p.kind === 'image' && p.dpi < DPI_LOW);
     const row = (g, s) => {
       const v = this.variantOf(s);
       const off = !v || !v.available;
@@ -897,12 +941,15 @@ class TeeDesigner {
       };
       const bump = (d, sign, word) => h('button', { type: 'button', 'aria-label': `${word} ${name}`, disabled: off, onclick: () => set((st.qty[s.key] || 0) + d) }, sign);
       const box = h('div', { class: 'ftd-qty' + (st.qty[s.key] ? ' is-on' : '') + (off ? ' is-off' : '') },
-        h('span', { class: 'ftd-qty__size', text: s.size }),
+        h('span', { class: 'ftd-qty__size' }, s.size, guide[s.size] ? h('small', { text: guide[s.size] }) : null),
         off ? h('span', { class: 'fkd-note', text: 'Sold out' }) : h('span', { class: 'ftd-qty__ctl' }, bump(-1, '−', 'One fewer'), input, bump(1, '+', 'One more')));
       return box;
     };
     return h('div', { class: 'fkd-pane' },
       h('p', { class: 'fkd-note', text: 'Every shirt gets the same design. Mix as many sizes as you like.' + (min > 1 ? ` Minimum order is ${min} shirts.` : '') }),
+      b.percent ? h('p', { class: 'ftd-notice' }, h('strong', { text: `${b.percent}% off ` }), `when you order more than ${b.over} shirts, in any mix of sizes.`) : null,
+      blurry.length ? h('p', { class: 'fkd-note ftd-warn', text: `Low resolution: ${blurry.map((p) => p.area.label.toLowerCase()).join(', ')}. The print will look blurry unless you upload a larger image.` }) : null,
+      Object.keys(guide).length ? h('p', { class: 'fkd-note', text: 'Measurements are body width × length, laid flat, and can vary by 2.5 cm.' }) : null,
       this.groups.map((g) =>
         this.field(g.label, h('div', { class: 'ftd-qtys' }, g.sizes.map((s) => row(g, s))))),
       this.field('Order notes',
@@ -916,8 +963,8 @@ class TeeDesigner {
 
   // One line per print area, in words, for the order.
   spec() {
-    const out = { 'Shirt colour': `${this.shirtName()} ${this.state.shirt}` };
-    const offset = (p) => (p.dx || p.dy ? `, moved ${[p.dx && `${num(Math.abs(p.dx))} cm ${(p.dx > 0) === (p.area.face === 'front') ? "to wearer's left" : "to wearer's right"}`, p.dy && `${num(Math.abs(p.dy))} cm ${p.dy > 0 ? 'up' : 'down'}`].filter(Boolean).join(' and ')}` : '');
+    const out = { 'Shirt colour': this.shirtName() };
+    const offset = (p) => (p.dx || p.dy ? `, moved ${[p.dx && `${num(Math.abs(p.dx))} cm ${p.area.side ? (p.dx > 0 === p.area.side < 0 ? 'to the front' : 'to the back') : (p.dx > 0) === (p.area.face === 'front') ? "to wearer's left" : "to wearer's right"}`, p.dy && `${num(Math.abs(p.dy))} cm ${p.dy > 0 ? 'up' : 'down'}`].filter(Boolean).join(' and ')}` : '');
     for (const p of this.prints()) {
       const size = `${num(p.w)} × ${num(p.h)} cm${offset(p)}`;
       let line;
@@ -925,6 +972,7 @@ class TeeDesigner {
         const im = this.state.images[p.id];
         line = [
           `Image "${this.art.get(p.id).file.name}", ${size}`,
+          p.dpi < DPI_GOOD && `LOW RESOLUTION ${p.dpi} dpi`,
           im.cut && 'background removed',
           im.mode === 'one' && `one colour ${im.ink}`,
           im.mode === 'swap' && Object.keys(im.map).length && 'colours ' + Object.entries(im.map).map(([a, b]) => `${a} → ${b}`).join(', '),
@@ -955,29 +1003,34 @@ class TeeDesigner {
     const m = makeCanvas(8, 8).getContext('2d');
     m.font = font;
     const rows = spec.map(([k, v]) => [k, wrap(m, v, W - 400)]);
-    const H = 1230 + rows.reduce((n, [, l]) => n + l.length * 32 + 12, 0) + 30;
+    const faces = new Set(this.prints().map((p) => p.area.face));
+    const views = [['FRONT', 0], ['BACK', Math.PI]];
+    if (faces.has('sleeve-left')) views.push(['LEFT SLEEVE', -Math.PI / 2]);
+    if (faces.has('sleeve-right')) views.push(['RIGHT SLEEVE', Math.PI / 2]);
+    const top = 110 + Math.ceil(views.length / 2) * 1100 + 20;
+    const H = top + rows.reduce((n, [, l]) => n + l.length * 32 + 12, 0) + 30;
     const sheet = makeCanvas(W, H);
     const ctx = sheet.getContext('2d');
     ctx.fillStyle = '#F4F4F2';
     ctx.fillRect(0, 0, W, H);
-    // mid grey behind the shirts so white and black both show
-    ctx.fillStyle = '#C9CCD1';
-    ctx.fillRect(60, 110, 920, 1060);
-    ctx.fillRect(1020, 110, 920, 1060);
-    this.paint(false);
-    ctx.drawImage(this.viewer.snapshot(0, 920, 1060), 60, 110);
-    ctx.drawImage(this.viewer.snapshot(Math.PI, 920, 1060), 1020, 110);
-    this.update();
-    ctx.fillStyle = '#111214';
+    this.paint();
+    views.forEach(([name, angle], i) => {
+      const x = i % 2 ? 1020 : 60;
+      const y = 110 + Math.floor(i / 2) * 1100;
+      ctx.fillStyle = '#C9CCD1'; // mid grey, so white and black shirts both show
+      ctx.fillRect(x, y, 920, 1060);
+      ctx.drawImage(this.viewer.snapshot(angle, 920, 1060), x, y);
+      ctx.fillStyle = '#111214';
+      ctx.font = '600 24px system-ui, sans-serif';
+      ctx.fillText(name, x + 24, y + 40);
+    });
     ctx.font = '700 44px system-ui, sans-serif';
     ctx.fillText(this.copy.proofTitle || 'Custom T-shirt · design proof', 60, 74);
     ctx.font = '600 24px system-ui, sans-serif';
-    ctx.fillText('FRONT', 84, 150);
-    ctx.fillText('BACK', 1044, 150);
     ctx.textAlign = 'right';
     ctx.fillText(this.designId, W - 60, 74);
     ctx.textAlign = 'left';
-    let y = 1230;
+    let y = top;
     for (const [k, lines] of rows) {
       ctx.font = '600 24px system-ui, sans-serif';
       ctx.fillText(k, 60, y);
@@ -1030,6 +1083,7 @@ class TeeDesigner {
     if (!this.prints().length) return void (err.textContent = 'Your shirt is blank. Add an image or some text first.');
     if (!count) return void (err.textContent = 'Choose how many shirts you need in each size.');
     if (count < min) return void (err.textContent = `The minimum order is ${min} shirts. You have ${count}.`);
+    if (this.demo) return void (err.textContent = 'This is a preview on a stand-in product. Add to cart works once the T-shirt product is on the Online Store.');
     const btn = this.cartBtn;
     const label = btn.textContent;
     const { cartAdd, cartChange, cart } = this.cfg.routes;
@@ -1100,6 +1154,8 @@ function boot(root) {
   root.dataset.booted = '1';
   const cfg = JSON.parse(cfgEl.textContent);
   cfg.shirtColours = parseColours(cfg.shirtColours);
+  cfg.sizeGuide = Object.fromEntries(String(cfg.sizeGuide || '').split('\n').map((l) => l.split(':').map((x) => x.trim())).filter((x) => x[0] && x[1]));
+  if (cfg.preview) cfg.preview.sizes = Object.keys(cfg.sizeGuide);
   const app = new TeeDesigner(root, cfg);
   root.__ftd = app;
   app.init().catch((e) => {

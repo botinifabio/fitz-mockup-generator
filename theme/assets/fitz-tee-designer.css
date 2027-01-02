@@ -78,3 +78,17 @@
   .ftd .fkd-panel__footer { padding: 8px 18px 10px; gap: 8px; }
   .ftd .fkd-summary { display: flex; justify-content: space-between; align-items: baseline; }
 }
+
+.ftd .ftd-notice {
+  margin: 0;
+  padding: 12px 14px;
+  border-left: 4px solid var(--fkd-accent);
+  border-radius: 4px;
+  background: #fff8dc;
+  color: var(--fkd-ink);
+  font-size: 14px;
+}
+.ftd .ftd-qty__size small { display: block; font-size: 12px; font-weight: 400; color: var(--fkd-muted); }
+.ftd .fkd-summary__price s { color: var(--fkd-muted); }
+.ftd .fkd-chip { white-space: nowrap; }
+@media (max-width: 480px) { .ftd .fkd-chip { padding: 6px 9px; font-size: 12px; } }
