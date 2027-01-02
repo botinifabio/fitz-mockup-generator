@@ -63,6 +63,10 @@ Three.js r170 (`three.module.min.js`) is uploaded to the theme's assets.
 - Product: **Custom Team Kit** (`/products/custom-team-kit`), template `kit-designer`, options `Kit` (Jersey / Jersey + Shorts / Full kit), `Fit` (Men / Women / Kids), `Size`. Prices are placeholders.
 - The section matches variants by the option names `Kit`, `Fit` and `Size`.
 
+### Live theme (T-shirt designer only)
+
+The live theme has two extra files: `sections/fitz-tee-designer.liquid` and `templates/product.tee-designer.json`. Both are generated into `dist-live/` by `python3 tools/build_live_section.py`. Scripts, styles and size charts load from Settings > Files. To ship a change, upload the new script or style to Files under a new name, update the name in `tools/build_live_section.py`, then put the generated section on the live theme. The kit designer is not on the live theme.
+
 ## Develop
 
 ```
