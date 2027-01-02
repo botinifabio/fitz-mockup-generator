@@ -81,9 +81,13 @@ const sameInk = (a, b) => {
 /* Canvases                                                            */
 /* ------------------------------------------------------------------ */
 
-function drawScaled(img, max, svgMin = 0) {
-  let w = img.naturalWidth || img.width || 800;
-  let hh = img.naturalHeight || img.height || 800;
+// crop: { x, y, w, h } as fractions of the image, or null for all of it
+function drawScaled(img, max, svgMin = 0, crop = null) {
+  const k = crop || { x: 0, y: 0, w: 1, h: 1 };
+  const fullW = img.naturalWidth || img.width || 800;
+  const fullH = img.naturalHeight || img.height || 800;
+  let w = fullW * k.w;
+  let hh = fullH * k.h;
   const big = Math.max(w, hh);
   const s = big > max ? max / big : big < svgMin ? svgMin / big : 1;
   w = Math.max(1, Math.round(w * s));
@@ -91,8 +95,23 @@ function drawScaled(img, max, svgMin = 0) {
   const c = makeCanvas(w, hh);
   const ctx = c.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(img, 0, 0, w, hh);
+  // draw the whole image larger than the canvas; the canvas edge does the cropping
+  ctx.drawImage(img, (-k.x * w) / k.w, (-k.y * hh) / k.h, w / k.w, hh / k.h);
   return c;
+}
+
+function backgroundOf(img, crop) {
+  const look = (k) => {
+    const small = drawScaled(img, 400, 0, k);
+    return detectBackground(small.getContext('2d').getImageData(0, 0, small.width, small.height).data, small.width, small.height);
+  };
+  const bg = look(crop);
+  if (crop && bg.colour && !bg.uniform) {
+    // a crop that cuts through the artwork can still sit on the same plain background
+    const whole = look(null);
+    if (whole.uniform && Math.hypot(...bg.colour.map((v, i) => v - whole.colour[i])) < 40) bg.uniform = true;
+  }
+  return bg;
 }
 
 // Crop fully transparent margins so the size in centimetres is the artwork's.
@@ -244,8 +263,83 @@ class TeeModel {
     return k.frame([r(area.across * this.across + dx), r(k.neckFront - area.down + dy), 90], [0, 0, -1], new Set(['front']));
   }
 
-  // prints: [{ area, dx, dy, canvas, w, h }] in centimetres, bottom first
-  paint(colour, prints) {
+  // A ray through a point on the stage, in the shirt's own centimetres.
+  rayAt(x, y) {
+    const v = this.viewer;
+    const box = v.renderer.domElement.getBoundingClientRect();
+    const rc = this.kit.raycaster;
+    v.pivot.updateMatrixWorld(true);
+    v.camera.updateMatrixWorld();
+    rc.setFromCamera(new THREE.Vector2(((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2), v.camera);
+    return rc.ray.applyMatrix4(this.group.matrixWorld.clone().invert());
+  }
+
+  // The print under a point on the stage, topmost first, and where it was hit.
+  pick(x, y, prints) {
+    this.rayAt(x, y);
+    const k = this.kit;
+    const hit = k.raycaster.intersectObject(k.rayMeshes[0], false)[0];
+    if (!hit) return null;
+    const px = hit.uv.x * ATLAS;
+    const py = (1 - hit.uv.y) * ATLAS;
+    for (const p of [...prints].reverse()) {
+      const f = this.frameAt(p.area, p.dx, p.dy);
+      if (!f || f.island.id !== k.meshes[0].island[hit.face.a]) continue;
+      // undo drawDecal's transform: how far from the print's middle, in cm
+      const det = f.R.x * f.U.y - f.R.y * f.U.x;
+      const qx = px - f.O.x;
+      const qy = py - f.O.y;
+      const a = (qx * f.U.y - qy * f.U.x) / det;
+      const b = (qy * f.R.x - qx * f.R.y) / det;
+      // small prints get some slack for fingers
+      if (Math.abs(a) <= Math.max(p.w / 2, 2) + 0.5 && Math.abs(b) <= Math.max(p.h / 2, 2) + 0.5) return { print: p, point: hit.point.clone() };
+    }
+    return null;
+  }
+
+  // Where a point on the stage falls on the flat sheet through `point` that
+  // faces a print area: [right, up] in cm as seen from in front of that area.
+  slide(x, y, area, point) {
+    const ray = this.rayAt(x, y);
+    const axis = area.side ? 'x' : 'z';
+    if (Math.abs(ray.direction[axis]) < 0.2) return null; // seen edge-on
+    const t = (point[axis] - ray.origin[axis]) / ray.direction[axis];
+    const q = ray.origin.clone().addScaledVector(ray.direction, t);
+    return [area.side ? -area.side * q.z : area.face === 'back' ? -q.x : q.x, q.y];
+  }
+
+  // Keep a print of this size on its panel. Returns [dx, dy], or null if there is no fabric there.
+  keepOn(area, dx, dy, w, hh) {
+    const k = this.kit;
+    const fit = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : clamp(v, lo, hi));
+    if (area.side) {
+      dx = clamp(dx, -6, 6);
+      dy = clamp(dy, -8, 5);
+    } else {
+      const back = area.face === 'back';
+      const across = back ? -area.across : area.across * this.across;
+      const top = (back ? k.neckBack : k.neckFront) - area.down; // height of the print's middle at dy 0
+      const half = 23 * this.across;
+      const floor = k.meshes[0].geo.boundingBox.min.y + 3;
+      const neck = back ? k.neckBack : k.neckFront;
+      dx = fit(across + dx, w / 2 - half, half - w / 2) - across;
+      dy = fit(top + dy, floor + hh / 2, neck - 1.5 - hh / 2) - top;
+    }
+    dx = Math.round(dx * 10) / 10;
+    dy = Math.round(dy * 10) / 10;
+    // off the edge of the fabric (the waist is narrower): slide in towards the middle
+    const mid = area.side ? 0 : area.face === 'back' ? area.across : -area.across * this.across;
+    for (let i = 0; i < 40; i++) {
+      if (this.frameAt(area, dx, dy)) return [dx, dy];
+      if (Math.abs(dx - mid) < 0.5) break;
+      dx = Math.round((dx + Math.sign(mid - dx) * 0.5) * 10) / 10;
+    }
+    return null;
+  }
+
+  // prints: [{ area, dx, dy, canvas, w, h }] in centimetres, bottom first.
+  // held: id of the print being dragged, outlined until it is let go.
+  paint(colour, prints, held) {
     const k = this.kit;
     const m = k.meshes[0];
     const ctx = m.ctx;
@@ -259,6 +353,12 @@ class TeeModel {
       ctx.save();
       ctx.clip(f.island.path);
       drawDecal(ctx, f, p.canvas, p.w, p.h);
+      if (p.id === held) {
+        ctx.lineWidth = 0.25;
+        ctx.setLineDash([0.9, 0.6]);
+        ctx.strokeStyle = luminance(colour) > 0.5 ? '#111214' : '#FFFFFF';
+        ctx.strokeRect(-p.w / 2 - 0.4, -p.h / 2 - 0.4, p.w + 0.8, p.h + 0.8);
+      }
       ctx.restore();
     }
     this.texture.needsUpdate = true;
@@ -359,7 +459,7 @@ class TeeDesigner {
   }
 
   defaultImage(id) {
-    return { size: AREAS[id].size, dx: 0, dy: 0, cut: false, strength: 30, gaps: 'auto', mode: 'original', ink: '#111214', map: {} };
+    return { size: AREAS[id].size, dx: 0, dy: 0, crop: null, cut: false, strength: 30, gaps: 'auto', mode: 'original', ink: '#111214', map: {} };
   }
 
   async init() {
@@ -369,6 +469,7 @@ class TeeDesigner {
     await loadThree(this.root.dataset.threeUrl);
     this.renderShell();
     this.viewer = new Viewer(this.stage);
+    this.bindDrag();
     // light the back like the front, so print colours read true on both sides
     this.viewer.scene.environmentIntensity = 1.05;
     const backLight = new THREE.DirectionalLight(0xffffff, 1.1);
@@ -397,7 +498,7 @@ class TeeDesigner {
 
   // Apply an image's background and colour settings to a canvas.
   process(art, im, max) {
-    const c = drawScaled(art.img, max, art.file.type === 'image/svg+xml' ? max : 0);
+    const c = drawScaled(art.img, max, art.file.type === 'image/svg+xml' ? max : 0, im.crop);
     const ctx = c.getContext('2d', { willReadFrequently: true });
     const d = ctx.getImageData(0, 0, c.width, c.height);
     if (im.cut) removeBackground(d.data, c.width, c.height, im);
@@ -408,14 +509,14 @@ class TeeDesigner {
       swapColours(d.data, max === 1200 ? palette : art.palette, im.map);
     }
     ctx.putImageData(d, 0, 0);
-    return { canvas: trim(c), palette, scale: c.width / (art.img.naturalWidth || c.width) };
+    return { canvas: trim(c), palette, scale: c.width / ((art.img.naturalWidth || c.width) * (im.crop ? im.crop.w : 1)) };
   }
 
   artFor(id) {
     const art = this.art.get(id);
     if (!art) return null;
     const im = this.state.images[id];
-    const key = [im.cut, im.strength, im.gaps, im.mode, im.ink, JSON.stringify(im.map)].join('|');
+    const key = [im.cut, im.strength, im.gaps, im.mode, im.ink, JSON.stringify(im.map), JSON.stringify(im.crop)].join('|');
     if (art.key !== key) {
       const out = this.process(art, im, 1200);
       art.canvas = out.canvas;
@@ -426,12 +527,11 @@ class TeeDesigner {
     return art;
   }
 
-  async setFile(id, file) {
+  async setFile(id, file, crop = null) {
     if (!/^image\/(png|jpe?g|webp|svg\+xml)$/.test(file.type)) throw new Error('Please upload a PNG, JPG, SVG or WEBP image.');
     if (file.size > 15 * 1024 * 1024) throw new Error('That file is over 15 MB. Please upload a smaller version.');
     const img = await loadImage(URL.createObjectURL(file));
-    const small = drawScaled(img, 400);
-    const bg = detectBackground(small.getContext('2d').getImageData(0, 0, small.width, small.height).data, small.width, small.height);
+    const bg = backgroundOf(img, crop);
     const old = this.art.get(id);
     if (old) URL.revokeObjectURL(old.img.src);
     this.art.set(id, { file, img, bg });
@@ -506,7 +606,7 @@ class TeeDesigner {
 
   paint() {
     const prints = this.prints();
-    this.model.paint(this.state.shirt, prints);
+    this.model.paint(this.state.shirt, prints, this.held && this.held.id);
     return prints;
   }
 
@@ -603,7 +703,7 @@ class TeeDesigner {
       s.qty = Object.fromEntries(Object.entries(s.qty || {}).filter(([k]) => ids.has(k)));
       this.state = s;
       for (const [id, f] of Object.entries(saved.files || {})) {
-        if (AREAS[id]) await this.setFile(id, await dataURLToFile(f.data, f.name));
+        if (AREAS[id]) await this.setFile(id, await dataURLToFile(f.data, f.name), s.images[id].crop);
       }
     } catch (e) {
       /* ignore broken saved designs */
@@ -637,7 +737,7 @@ class TeeDesigner {
         h('div', { class: 'fkd-stage__loading', text: 'Loading 3D preview…' }),
         h('div', { class: 'fkd-stage__views', role: 'group', 'aria-label': 'Camera view' },
           view('Front', 0), view('Back', Math.PI), view('Left sleeve', -Math.PI / 2), view('Right sleeve', Math.PI / 2)),
-        h('p', { class: 'fkd-stage__hint', html: ICONS.rotate + '<span>Drag to rotate · pinch or scroll to zoom</span>' })
+        h('p', { class: 'fkd-stage__hint', html: ICONS.rotate + '<span>Drag the shirt to turn it · drag an image or text to move it · scroll to zoom</span>' })
       ),
       h('div', { class: 'fkd-panel' },
         h('header', { class: 'fkd-panel__head' },
@@ -686,6 +786,191 @@ class TeeDesigner {
     if (this.stepNav.getBoundingClientRect().top < 0 || window.matchMedia('(max-width: 989px)').matches) {
       this.stepNav.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+  }
+
+  // Drag a print on the shirt to move it, pinch it to resize it. Anywhere else
+  // the gesture carries on to the viewer, which turns the shirt.
+  bindDrag() {
+    const el = this.stage;
+    const fingers = new Map();
+    const settings = (p) => (p.kind === 'image' ? this.state.images[p.id] : p.text);
+    const range = (p) => {
+      const { max } = p.area;
+      return p.kind === 'image' ? [4, max] : max < 20 ? [0.8, 5] : [1, 14];
+    };
+    const spread = () => {
+      const [a, b] = [...fingers.values()];
+      return Math.hypot(a[0] - b[0], a[1] - b[1]);
+    };
+    // (re)start from where the print and the first finger are now
+    const anchor = (x, y) => {
+      const m = this.held;
+      const o = settings(m.print);
+      Object.assign(m, { from: this.model.slide(x, y, m.print.area, m.point), dx: o.dx, dy: o.dy, pinch: 0 });
+    };
+    el.addEventListener('pointerdown', (e) => {
+      if (this.held) {
+        e.stopPropagation();
+        if (fingers.size > 1) return;
+        fingers.set(e.pointerId, [e.clientX, e.clientY]);
+        e.target.setPointerCapture(e.pointerId);
+        this.held.pinch = spread();
+        this.held.size = settings(this.held.print).size;
+        return;
+      }
+      if (e.button || !e.isPrimary || !this.model) return;
+      const hit = this.model.pick(e.clientX, e.clientY, this.prints());
+      if (!hit) return;
+      e.stopPropagation();
+      e.target.setPointerCapture(e.pointerId);
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      this.viewer.targetY = null;
+      this.viewer.velY = 0;
+      this.held = { ...hit, id: hit.print.id };
+      anchor(e.clientX, e.clientY);
+      el.classList.add('is-moving');
+      this.update();
+    }, true);
+    // the page must not scroll while a finger moves a print
+    el.addEventListener('touchstart', (e) => this.held && e.cancelable && e.preventDefault(), { passive: false });
+    el.addEventListener('pointermove', (e) => {
+      const m = this.held;
+      if (!m) {
+        // show that a print can be picked up
+        if (e.pointerType !== 'mouse' || e.buttons || !this.model) return;
+        cancelAnimationFrame(this.hoverRaf);
+        this.hoverRaf = requestAnimationFrame(() => el.classList.toggle('is-movable', !!this.model.pick(e.clientX, e.clientY, this.prints())));
+        return;
+      }
+      e.stopPropagation();
+      if (!fingers.has(e.pointerId)) return;
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      const o = settings(m.print);
+      if (m.pinch) {
+        if (fingers.size === 2) o.size = Math.round(clamp((m.size * spread()) / m.pinch, ...range(m.print)) * 10) / 10;
+      } else {
+        const at = this.model.slide(e.clientX, e.clientY, m.print.area, m.point);
+        if (!at || !m.from) return;
+        // text keeps its own offset for extra lines, so check the limits at the print's real place
+        const extra = m.print.dy - (m.extraFrom ?? (m.extraFrom = m.dy));
+        const to = this.model.keepOn(m.print.area, m.dx + at[0] - m.from[0], m.dy + extra + at[1] - m.from[1], m.print.w, m.print.h);
+        if (!to) return;
+        o.dx = to[0];
+        o.dy = Math.round((to[1] - extra) * 10) / 10;
+      }
+      this.update();
+    }, true);
+    const end = (e) => {
+      const m = this.held;
+      if (!m) return;
+      e.stopPropagation();
+      fingers.delete(e.pointerId);
+      if (fingers.size) {
+        if (m.pinch) {
+          m.print = this.prints().find((p) => p.id === m.id) || m.print;
+          m.extraFrom = undefined;
+          anchor(...[...fingers.values()][0]);
+        }
+        return;
+      }
+      this.held = null;
+      el.classList.remove('is-moving');
+      this.change();
+    };
+    el.addEventListener('pointerup', end, true);
+    el.addEventListener('pointercancel', end, true);
+  }
+
+  // Put a print back in the middle of its area. The arrow keys nudge it, for
+  // customers who can't drag.
+  placeButton(o, areaId, name) {
+    return h('button', {
+      type: 'button', class: 'ftd-link', 'data-k': 'place' + name, 'aria-label': `Reset position of ${name}. Arrow keys move it.`,
+      onclick: () => { o.dx = o.dy = 0; this.change(); this.viewArea(areaId); },
+      onkeydown: (e) => {
+        const by = { ArrowLeft: [-0.5, 0], ArrowRight: [0.5, 0], ArrowUp: [0, 0.5], ArrowDown: [0, -0.5] }[e.key];
+        if (!by) return;
+        e.preventDefault();
+        const p = this.prints().find((x) => (x.kind === 'image' ? this.state.images[x.id] : x.text) === o);
+        const to = p && this.model.keepOn(p.area, p.dx + by[0], p.dy + by[1], p.w, p.h);
+        if (!to) return;
+        o.dx = Math.round((o.dx + to[0] - p.dx) * 10) / 10;
+        o.dy = Math.round((o.dy + to[1] - p.dy) * 10) / 10;
+        this.update();
+      },
+    }, 'Reset position');
+  }
+
+  /* ---------- cropping ---------- */
+
+  setCrop(id, crop) {
+    const art = this.art.get(id);
+    const im = this.state.images[id];
+    im.crop = crop;
+    art.bg = backgroundOf(art.img, crop);
+    // cropped into the picture itself: there is no plain background left to remove
+    if (im.cut && !art.bg.uniform) im.cut = false;
+    this.change();
+    this.viewArea(id);
+  }
+
+  openCrop(id) {
+    const art = this.art.get(id);
+    const MIN = 0.05;
+    let c = { ...(this.state.images[id].crop || { x: 0, y: 0, w: 1, h: 1 }) };
+    const frame = h('div', { class: 'ftd-crop__frame', tabindex: 0, role: 'group', 'aria-label': 'Crop area. Arrow keys move it, Shift and arrow keys resize it.' },
+      ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map((d) => h('span', { class: 'ftd-crop__handle is-' + d, 'data-d': d })));
+    const photo = h('img', { src: art.img.src, alt: '', draggable: 'false' });
+    const area = h('div', { class: 'ftd-crop__area' }, photo, frame);
+    const show = () => Object.assign(frame.style, { left: c.x * 100 + '%', top: c.y * 100 + '%', width: c.w * 100 + '%', height: c.h * 100 + '%' });
+    // move the edges named in d ('' moves the whole frame)
+    const shift = (s, d, dx, dy) => {
+      let [x0, y0, x1, y1] = [s.x, s.y, s.x + s.w, s.y + s.h];
+      if (!d) {
+        x0 = clamp(x0 + dx, 0, 1 - s.w);
+        y0 = clamp(y0 + dy, 0, 1 - s.h);
+        c = { ...s, x: x0, y: y0 };
+      } else {
+        if (d.includes('w')) x0 = clamp(x0 + dx, 0, x1 - MIN);
+        if (d.includes('e')) x1 = clamp(x1 + dx, x0 + MIN, 1);
+        if (d.includes('n')) y0 = clamp(y0 + dy, 0, y1 - MIN);
+        if (d.includes('s')) y1 = clamp(y1 + dy, y0 + MIN, 1);
+        c = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      }
+      show();
+    };
+    let grab = null;
+    frame.addEventListener('pointerdown', (e) => {
+      if (e.button || grab) return;
+      e.preventDefault();
+      frame.focus({ preventScroll: true });
+      frame.setPointerCapture(e.pointerId);
+      const box = area.getBoundingClientRect();
+      grab = { id: e.pointerId, x: e.clientX, y: e.clientY, w: box.width, h: box.height, d: e.target.dataset.d || '', s: { ...c } };
+    });
+    frame.addEventListener('pointermove', (e) => {
+      if (grab && e.pointerId === grab.id) shift(grab.s, grab.d, (e.clientX - grab.x) / grab.w, (e.clientY - grab.y) / grab.h);
+    });
+    for (const ev of ['pointerup', 'pointercancel']) frame.addEventListener(ev, (e) => { if (grab && e.pointerId === grab.id) grab = null; });
+    frame.addEventListener('keydown', (e) => {
+      const by = { ArrowLeft: [-0.02, 0], ArrowRight: [0.02, 0], ArrowUp: [0, -0.02], ArrowDown: [0, 0.02] }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      shift(c, e.shiftKey ? 'se' : '', ...by);
+    });
+    show();
+    const close = () => dialog.close();
+    const dialog = h('dialog', { class: 'ftd-crop', 'aria-label': `Crop image: ${AREAS[id].label}` },
+      h('h2', { text: 'Crop image' }),
+      h('p', { text: 'Drag the corners or edges. Drag the middle to move the frame.' }),
+      h('div', { class: 'ftd-crop__stage' }, area),
+      h('div', { class: 'ftd-crop__nav' },
+        h('button', { type: 'button', class: 'ftd-link', onclick: () => { c = { x: 0, y: 0, w: 1, h: 1 }; show(); } }, 'Reset'),
+        h('button', { type: 'button', class: 'fkd-btn fkd-btn--ghost', onclick: close }, 'Cancel'),
+        h('button', { type: 'button', class: 'fkd-btn fkd-btn--primary', onclick: () => { close(); this.setCrop(id, c.w > 0.995 && c.h > 0.995 ? null : c); } }, 'Crop')));
+    dialog.addEventListener('close', () => dialog.remove());
+    this.root.appendChild(dialog);
+    dialog.showModal();
   }
 
   viewArea(id) {
@@ -1014,7 +1299,7 @@ class TeeDesigner {
     });
     const drop = h('label', { class: 'fkd-drop' },
       input,
-      art ? h('img', { src: art.img.src, alt: '', class: 'fkd-drop__thumb' }) : h('span', { class: 'fkd-drop__icon', html: ICONS.upload }),
+      art ? h('img', { src: im.crop ? drawScaled(art.img, 144, 0, im.crop).toDataURL() : art.img.src, alt: '', class: 'fkd-drop__thumb' }) : h('span', { class: 'fkd-drop__icon', html: ICONS.upload }),
       h('span', { class: 'fkd-drop__text', text: art ? art.file.name : 'Upload image' }),
       art ? h('span', { class: 'fkd-drop__replace', text: 'Replace' }) : null);
     for (const ev of ['dragover', 'dragenter']) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('is-over'); });
@@ -1035,10 +1320,12 @@ class TeeDesigner {
     this.dims.set(id, dims);
     return h('div', { class: 'fkd-layer is-filled' }, head, drop, err,
       h('div', { class: 'fkd-layer__grid' },
-        this.slider('Size', im, 'size', 4, area.max, 0.5, ' cm'),
-        this.slider('Move left / right', im, 'dx', -10, 10, 0.5, ' cm'),
-        this.slider('Move up / down', im, 'dy', -18, 8, 0.5, ' cm')),
+        this.slider('Size', im, 'size', 4, area.max, 0.5, ' cm')),
+      h('p', { class: 'fkd-note', text: 'Drag the image on the shirt to move it.' }),
       dims,
+      h('div', { class: 'ftd-tools' },
+        h('button', { type: 'button', class: 'fkd-btn fkd-btn--outline', 'data-k': 'crop' + id, onclick: () => this.openCrop(id) }, im.crop ? 'Change crop' : 'Crop image'),
+        this.placeButton(im, id, area.label.toLowerCase() + ' image')),
       art.bg.transparent
         ? h('p', { class: 'fkd-note', text: 'This image already has a transparent background.' })
         : this.check('Remove background', im, 'cut'),
@@ -1145,10 +1432,10 @@ class TeeDesigner {
               this.viewArea(t.area);
             },
           }, AREA_IDS.map((id) => h('option', { value: id, selected: id === t.area }, AREAS[id].label)))),
-        this.slider('Letter height', t, 'size', small ? 0.8 : 1, small ? 5 : 14, 0.1, ' cm'),
-        this.slider('Move left / right', t, 'dx', -12, 12, 0.5, ' cm'),
-        this.slider('Move up / down', t, 'dy', -25, 12, 0.5, ' cm')),
+        this.slider('Letter height', t, 'size', small ? 0.8 : 1, small ? 5 : 14, 0.1, ' cm')),
+      h('p', { class: 'fkd-note', text: 'Drag the text on the shirt to move it.' }),
       dims,
+      this.placeButton(t, t.area, 'text ' + (i + 1)),
       this.field('Font', this.tiles('Font ' + (i + 1), FONTS.map((f) => ({ id: f.id, label: f.label, sample: 'Abc', sampleStyle: { fontFamily: f.family, fontWeight: f.weight } })), t.font,
         (v) => { t.font = v; this.loadFont(v); this.keepScroll('.ftd-fonts', i, () => this.change()); }, 'fkd-tiles--fonts ftd-fonts')),
       this.swatches('Text colour', INKS, t.colour, (c, live) => { t.colour = c; live ? this.update() : this.change(); }),
@@ -1208,6 +1495,7 @@ class TeeDesigner {
         line = [
           `Image "${this.art.get(p.id).file.name}", ${size}`,
           p.dpi < DPI_GOOD && `LOW RESOLUTION ${p.dpi} dpi`,
+          im.crop && 'cropped',
           im.cut && 'background removed',
           im.mode === 'one' && `one colour ${im.ink}`,
           im.mode === 'swap' && Object.keys(im.map).length && 'colours ' + Object.entries(im.map).map(([a, b]) => `${a} → ${b}`).join(', '),
@@ -1316,7 +1604,7 @@ class TeeDesigner {
       const im = this.state.images[id];
       const label = AREAS[id].label;
       out.push([`${label} artwork`, art.file]);
-      if (im.cut || im.mode !== 'original') {
+      if (im.cut || im.crop || im.mode !== 'original') {
         const { canvas } = this.process(art, im, 2400);
         const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
         out.push([`${label} print file`, new File([blob], `${this.designId}-${id}.png`, { type: 'image/png' })]);

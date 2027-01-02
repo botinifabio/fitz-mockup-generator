@@ -162,3 +162,51 @@
 .ftd .ftd-added .fkd-btn { box-sizing: border-box; text-decoration: none; }
 .ftd .ftd-added .fkd-btn + .fkd-btn { margin-top: 10px; }
 .ftd .ftd-notice a { color: inherit; font-weight: 600; }
+
+/* moving prints on the shirt */
+.ftd .fkd-stage__canvas.is-movable { cursor: move; }
+.ftd .fkd-stage__canvas.is-moving { cursor: grabbing; }
+.ftd .ftd-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
+
+.ftd .ftd-crop {
+  box-sizing: border-box;
+  width: min(620px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100vh - 24px);
+  margin: auto;
+  padding: 20px;
+  border: 0;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--fkd-ink);
+}
+.ftd .ftd-crop::backdrop { background: rgba(0, 0, 0, 0.6); }
+.ftd .ftd-crop h2 { margin: 0 0 4px; font-size: 20px; line-height: 1.25; color: var(--fkd-ink); }
+.ftd .ftd-crop p { margin: 0 0 14px; font-size: 14px; color: var(--fkd-muted); }
+.ftd .ftd-crop__stage { display: flex; justify-content: center; padding: 14px; overflow: hidden; border-radius: 8px; background: repeating-conic-gradient(#d2d2ce 0 25%, #e6e6e2 0 50%) 0 0/20px 20px; }
+.ftd .ftd-crop__area { position: relative; line-height: 0; }
+.ftd .ftd-crop__area img { display: block; max-width: 100%; max-height: min(52vh, 480px); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.ftd .ftd-crop__area { overflow: visible; clip-path: inset(-12px); }
+.ftd .ftd-crop__frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  outline: 1px solid #111214;
+  box-shadow: 0 0 0 2000px rgba(0, 0, 0, 0.5);
+  cursor: move;
+  touch-action: none;
+}
+.ftd .ftd-crop__frame:focus-visible { outline: 3px solid var(--fkd-accent); }
+.ftd .ftd-crop__handle { position: absolute; width: 36px; height: 36px; margin: -18px; }
+.ftd .ftd-crop__handle::after { content: ''; position: absolute; inset: 11px; border: 1px solid #111214; border-radius: 3px; background: #fff; }
+.ftd .ftd-crop__handle.is-nw { left: 0; top: 0; cursor: nwse-resize; }
+.ftd .ftd-crop__handle.is-n { left: 50%; top: 0; cursor: ns-resize; }
+.ftd .ftd-crop__handle.is-ne { left: 100%; top: 0; cursor: nesw-resize; }
+.ftd .ftd-crop__handle.is-e { left: 100%; top: 50%; cursor: ew-resize; }
+.ftd .ftd-crop__handle.is-se { left: 100%; top: 100%; cursor: nwse-resize; }
+.ftd .ftd-crop__handle.is-s { left: 50%; top: 100%; cursor: ns-resize; }
+.ftd .ftd-crop__handle.is-sw { left: 0; top: 100%; cursor: nesw-resize; }
+.ftd .ftd-crop__handle.is-w { left: 0; top: 50%; cursor: ew-resize; }
+.ftd .ftd-crop__nav { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+.ftd .ftd-crop__nav .ftd-link { margin-right: auto; align-self: center; }
+.ftd .ftd-crop__nav .fkd-btn--primary { flex: 0 1 130px; }
