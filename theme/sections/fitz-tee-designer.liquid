@@ -1,0 +1,323 @@
+{%- comment -%}
+  Fitz T-shirt Designer: 3D printed T-shirt customiser.
+  Works on a product template (uses the page's product) or anywhere else
+  with a product picked in the section settings.
+  Variants are matched on the options Fit, Size and Print (see PRINT_OPTION in
+  src/fitz-tee-designer.js for the Print values).
+  Needs fitz-kit-designer.css, three.module.min.js and the kit 3D model,
+  which it shares with the kit designer.
+{%- endcomment -%}
+{%- liquid
+  assign tee_product = section.settings.product | default: product
+-%}
+{{ 'fitz-kit-designer.css' | asset_url | stylesheet_tag }}
+{{ 'fitz-tee-designer.css' | asset_url | stylesheet_tag }}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+<style>
+  #shopify-section-{{ section.id }} .fkd {
+    --fkd-accent: {{ section.settings.accent_color }};
+    --fkd-accent-ink: {{ section.settings.accent_text_color }};
+    --fkd-stage: {{ section.settings.stage_color }};
+  }
+</style>
+
+<div
+  class="fkd ftd"
+  data-fitz-tee-designer
+  data-three-url="{{ 'three.module.min.js' | asset_url }}"
+  data-model-url="{% if section.settings.model_url != blank %}{{ section.settings.model_url | escape }}{% else %}{{ 'fitz-kit-model.bin' | file_url }}{% endif %}"
+  id="FitzTeeDesigner-{{ section.id }}"
+>
+  {%- if tee_product == blank -%}
+    <p class="fkd-fatal">Pick a product for the T-shirt designer in the theme editor.</p>
+  {%- else -%}
+    <script type="application/json">
+      {
+        "product": {
+          "id": {{ tee_product.id | json }},
+          "title": {{ tee_product.title | json }},
+          "options": {{ tee_product.options | json }},
+          "variants": [
+            {%- for v in tee_product.variants -%}
+              {"id": {{ v.id | json }}, "price": {{ v.price | json }}, "available": {{ v.available | json }}, "options": {{ v.options | json }}}{% unless forloop.last %},{% endunless %}
+            {%- endfor -%}
+          ]
+        },
+        "moneyFormat": {{ shop.money_format | json }},
+        "minQty": {{ section.settings.min_qty | json }},
+        "styles": [
+          {
+            "id": "Men",
+            "garment": {{ section.settings.garment | json }},
+            "colours": {{ section.settings.shirt_colours | json }},
+            "guide": {{ section.settings.size_guide | json }},
+            "note": {{ section.settings.shirt_note | json }},
+            "chart": {% if section.settings.size_chart != blank %}{{ section.settings.size_chart | image_url: width: 1600 | json }}{% else %}{{ 'fitz-tee-size-chart.jpg' | asset_url | json }}{% endif %}
+          },
+          {
+            "id": "Women", "women": true,
+            "garment": {{ section.settings.garment_women | json }},
+            "colours": {{ section.settings.shirt_colours_women | json }},
+            "guide": {{ section.settings.size_guide_women | json }},
+            "note": {{ section.settings.shirt_note_women | json }},
+            "chart": {% if section.settings.size_chart_women != blank %}{{ section.settings.size_chart_women | image_url: width: 1600 | json }}{% else %}{{ 'fitz-tee-size-chart-women.jpg' | asset_url | json }}{% endif %}
+          }
+        ],
+        "bulk": { "over": {{ section.settings.bulk_over | json }}, "percent": {{ section.settings.bulk_percent | json }} },
+        "preview": { "one": {{ section.settings.preview_one | json }}, "both": {{ section.settings.preview_both | json }}, "sleeve": {{ section.settings.preview_sleeve | json }} },
+        "copy": {
+          "eyebrow": {{ section.settings.eyebrow | json }},
+          "heading": {{ section.settings.heading | default: tee_product.title | json }},
+          "intro": {{ section.settings.intro | json }},
+          "uploadNote": {{ section.settings.upload_note | json }},
+          "qualityNote": {{ section.settings.quality_note | json }},
+          "productionNote": {{ section.settings.production_note | json }},
+          "cta": {{ section.settings.cta | json }},
+          "proofTitle": {{ section.settings.proof_title | json }}
+        },
+        "routes": {
+          "cartAdd": {{ routes.cart_add_url | json }},
+          "cartChange": {{ routes.cart_change_url | json }},
+          "cart": {{ routes.cart_url | json }}
+        }
+      }
+    </script>
+    <noscript><p class="fkd-fatal">Please turn on JavaScript to use the T-shirt designer.</p></noscript>
+  {%- endif -%}
+</div>
+
+<script type="module" src="{{ 'fitz-tee-designer.js' | asset_url }}"></script>
+
+{% schema %}
+{
+  "name": "T-shirt designer (3D)",
+  "tag": "section",
+  "class": "section-fitz-tee-designer",
+  "settings": [
+    {
+      "type": "product",
+      "id": "product",
+      "label": "Product",
+      "info": "Leave empty on a product template to use that product. Styles, sizes and prices come from its Fit (Men, Women), Size and Print options."
+    },
+    {
+      "type": "header",
+      "content": "Text"
+    },
+    {
+      "type": "text",
+      "id": "eyebrow",
+      "label": "Eyebrow",
+      "default": "Fitz Custom Print"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Design your T-shirt"
+    },
+    {
+      "type": "richtext",
+      "id": "intro",
+      "label": "Intro",
+      "default": "<p>Upload your artwork, add text and see it on the shirt in 3D.</p>"
+    },
+    {
+      "type": "textarea",
+      "id": "upload_note",
+      "label": "Upload instructions",
+      "default": "Add an image to any of these areas. Left and right are as worn."
+    },
+    {
+      "type": "textarea",
+      "id": "quality_note",
+      "label": "High-resolution warning",
+      "default": "Small, blurry or screenshot images won't print well. Use the original file, at least 2000 pixels wide for large prints, or an SVG."
+    },
+    {
+      "type": "textarea",
+      "id": "production_note",
+      "label": "Note before checkout",
+      "default": "Our team checks every design before printing."
+    },
+    {
+      "type": "text",
+      "id": "cta",
+      "label": "Add to cart button",
+      "default": "Add to cart"
+    },
+    {
+      "type": "text",
+      "id": "proof_title",
+      "label": "Title on the design proof image",
+      "default": "FITZ custom T-shirt · design proof"
+    },
+    {
+      "type": "header",
+      "content": "Men's T-shirt"
+    },
+    {
+      "type": "text",
+      "id": "garment",
+      "label": "Garment name on the order",
+      "default": "AS Colour Block Tubular Tee 5050T"
+    },
+    {
+      "type": "textarea",
+      "id": "shirt_colours",
+      "label": "Shirt colours",
+      "default": "White #FFFFFF\nWhite Marle #E4E4E6\nEcru #E4E0D4\nBone #D1CDCA\nKhaki #AD8F69\nWalnut #6B5A4A\nYellow #E8C045\nOrange #E56929\nRed #BB1016\nBurgundy #512024\nCharity Pink #D56793\nPurple #603E71\nBright Royal #395793\nNavy #1E202C\nKelly Green #027D4F\nForest Green #355138\nArmy #4E4A36\nGrey Marle #A4A4A2\nCoal #323031\nBlack #000000",
+      "info": "One per line: name, then hex code."
+    },
+    {
+      "type": "textarea",
+      "id": "size_guide",
+      "label": "Size guide",
+      "default": "SML: 47 × 72.5 cm\nMED: 52 × 75.5 cm\nLRG: 57 × 78.5 cm\nXLG: 62 × 81.5 cm\n2XL: 67 × 83.5 cm\n3XL: 72 × 86.5 cm\n4XL: 77 × 87 cm\n5XL: 82 × 88 cm",
+      "info": "One per line: size, colon, measurements."
+    },
+    {
+      "type": "image_picker",
+      "id": "size_chart",
+      "label": "Size chart image",
+      "info": "Leave empty to use the AS Colour 5050T chart."
+    },
+    {
+      "type": "textarea",
+      "id": "shirt_note",
+      "label": "Note under the shirt colours",
+      "default": "AS Colour Block Tubular Tee. Regular fit, 200 GSM, 100% carded cotton (marles contain 15% viscose). Colours on screen are a guide."
+    },
+    {
+      "type": "header",
+      "content": "Women's T-shirt"
+    },
+    {
+      "type": "text",
+      "id": "garment_women",
+      "label": "Garment name on the order",
+      "default": "AS Colour Wo's Maple Tee 4001"
+    },
+    {
+      "type": "textarea",
+      "id": "shirt_colours_women",
+      "label": "Shirt colours",
+      "default": "White #FFFFFF\nNatural #FBF7EE\nButter #F4F0D7\nEcru #E4E0D4\nYellow #E8C045\nMustard #E7AD52\nOrange #E56929\nPale Pink #F6D5C6\nPink #F0D2D4\nBubblegum #EBA3B1\nCharity Pink #D56793\nBerry #8B4354\nCopper #88472D\nClay #875632\nAutumn #BE4228\nFire #D2201C\nRed #BB1016\nCardinal #821822\nBurgundy #512024\nMauve #86727B\nOrchid #E3DDE3\nPurple #603E71\nSeafoam #E6F3F4\nPale Blue #B1C3C7\nMineral #7E958D\nPowder #989FB1\nCarolina Blue #A0BFE2\nHydro #3D81AE\nBright Royal #395793\nCobalt #212B51\nPetrol Blue #404A53\nNavy #1E202C\nMidnight Blue #35374C\nArmy #4E4A36\nForest Green #355138\nPine Green #1D342A\nAtlantic #10535B\nJade #084037\nEucalyptus #938E71\nSage #768D7D\nPistachio #B2B799\nLime #DDE0A7\nSand #B7B09D\nMushroom #B2A795\nCamel #A67A3F\nWalnut #6B5A4A\nChestnut #4E332A\nBone #D1CDCA\nGrey Marle #A4A4A2\nCharcoal #464646\nCoal #323031\nBlack #000000",
+      "info": "One per line: name, then hex code."
+    },
+    {
+      "type": "textarea",
+      "id": "size_guide_women",
+      "label": "Size guide",
+      "default": "XSM: 45.5 × 63.5 cm\nSML: 48 × 64.5 cm\nMED: 50.5 × 65.5 cm\nLRG: 53 × 66.5 cm\nXLG: 55.5 × 67.5 cm\n2XL: 58 × 68.5 cm\n3XL: 60.5 × 69.5 cm",
+      "info": "One per line: size, colon, measurements."
+    },
+    {
+      "type": "image_picker",
+      "id": "size_chart_women",
+      "label": "Size chart image",
+      "info": "Leave empty to use the AS Colour 4001 chart."
+    },
+    {
+      "type": "textarea",
+      "id": "shirt_note_women",
+      "label": "Note under the shirt colours",
+      "default": "AS Colour Wo's Maple Tee. Regular fit, 180 GSM, 100% combed cotton (marles contain 15% viscose). Colours on screen are a guide."
+    },
+    {
+      "type": "header",
+      "content": "Options"
+    },
+    {
+      "type": "range",
+      "id": "bulk_over",
+      "label": "Show a discount when ordering more than",
+      "min": 1,
+      "max": 50,
+      "step": 1,
+      "default": 10
+    },
+    {
+      "type": "range",
+      "id": "bulk_percent",
+      "label": "Discount shown",
+      "min": 0,
+      "max": 50,
+      "step": 5,
+      "unit": "%",
+      "default": 10,
+      "info": "Only what the page shows. Change the automatic discount in Shopify admin > Discounts to match."
+    },
+    {
+      "type": "range",
+      "id": "min_qty",
+      "label": "Minimum shirts per order",
+      "default": 1,
+      "min": 1,
+      "max": 50,
+      "step": 1
+    },
+    {
+      "type": "text",
+      "id": "model_url",
+      "label": "3D model URL",
+      "info": "Leave empty to use fitz-kit-model.bin from Settings > Files."
+    },
+    {
+      "type": "header",
+      "content": "Preview on another product"
+    },
+    {
+      "type": "paragraph",
+      "content": "Used only when the product has no Print option, to preview the page before the real product is available. Real prices come from the product's variants."
+    },
+    {
+      "type": "number",
+      "id": "preview_one",
+      "label": "Front or back",
+      "default": 30
+    },
+    {
+      "type": "number",
+      "id": "preview_both",
+      "label": "Front and back",
+      "default": 35
+    },
+    {
+      "type": "number",
+      "id": "preview_sleeve",
+      "label": "Each sleeve",
+      "default": 5
+    },
+    {
+      "type": "header",
+      "content": "Look"
+    },
+    {
+      "type": "color",
+      "id": "accent_color",
+      "label": "Button and highlight colour",
+      "default": "#FFD100"
+    },
+    {
+      "type": "color",
+      "id": "accent_text_color",
+      "label": "Button text colour",
+      "default": "#111214"
+    },
+    {
+      "type": "color",
+      "id": "stage_color",
+      "label": "3D stage background",
+      "default": "#5B616A"
+    }
+  ],
+  "presets": [
+    {
+      "name": "T-shirt designer (3D)"
+    }
+  ]
+}
+{% endschema %}

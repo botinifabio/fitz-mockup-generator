@@ -3,7 +3,9 @@
   "private": true,
   "description": "3D team uniform designer for the Fitz Shopify theme",
   "scripts": {
-    "build": "esbuild src/fitz-kit-designer.js --minify --format=esm --target=es2020 --outfile=theme/assets/fitz-kit-designer.js",
+    "build": "npm run build:kit && npm run build:tee",
+    "build:kit": "esbuild src/kit-entry.js --bundle --minify --format=esm --target=es2020 --outfile=theme/assets/fitz-kit-designer.js",
+    "build:tee": "esbuild src/fitz-tee-designer.js --bundle --minify --format=esm --target=es2020 --outfile=theme/assets/fitz-tee-designer.js",
     "demo": "python3 -m http.server 8765"
   },
   "devDependencies": {
