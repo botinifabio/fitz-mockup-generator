@@ -26,54 +26,43 @@
 .ftd .ftd-pair.is-active { border-color: var(--fkd-ink); box-shadow: inset 0 0 0 1px var(--fkd-ink); }
 .ftd .ftd-pair:focus-visible { outline: 2px solid var(--fkd-accent); outline-offset: 2px; }
 
-.ftd .ftd-qtys { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
-.ftd .ftd-qty {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 50px;
-  padding: 4px 4px 4px 14px;
-  border: 1.5px solid var(--fkd-line);
-  border-radius: var(--fkd-radius);
-}
-.ftd .ftd-qty.is-on { border-color: var(--fkd-ink); }
-.ftd .ftd-qty.is-off { padding-right: 14px; background: var(--fkd-soft); }
-.ftd .ftd-qty__size { font-weight: 700; }
-.ftd .ftd-qty__ctl { display: flex; align-items: center; }
-.ftd .ftd-qty button {
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--fkd-ink);
-  font: inherit;
-  font-size: 20px;
-  cursor: pointer;
-}
-.ftd .ftd-qty button:hover { background: var(--fkd-soft); }
-.ftd .ftd-qty button:focus-visible { outline: 2px solid var(--fkd-ink); }
-.ftd .ftd-qty input {
-  width: 44px;
-  height: 40px;
+/* sizes across the top, a quantity box under each */
+.ftd .ftd-sizes { display: grid; border: 1px solid #d9d9d6; }
+.ftd .ftd-size { display: grid; min-width: 0; cursor: text; }
+.ftd .ftd-size + .ftd-size { border-left: 1px solid #d9d9d6; }
+.ftd .ftd-size__name { padding: 11px 0; background: #000; color: #fff; font-size: 14px; text-align: center; }
+.ftd .ftd-size + .ftd-size .ftd-size__name { margin-left: -1px; }
+.ftd .ftd-size input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 52px;
+  margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 6px;
-  background: none;
+  border-radius: 0;
+  background: var(--fkd-paper);
   color: var(--fkd-ink);
   font: inherit;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 700;
   text-align: center;
 }
-@media (max-width: 480px) {
-  .ftd .ftd-qtys { grid-template-columns: 1fr; }
-}
+.ftd .ftd-size input::placeholder { color: #a5a6a1; font-weight: 400; opacity: 1; }
+.ftd .ftd-size input:focus { outline: 2px solid var(--fkd-ink); outline-offset: -2px; }
+.ftd .ftd-size.is-off input { background: var(--fkd-soft); }
+.ftd .ftd-qtyhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ftd .ftd-other:empty { display: none; }
+.ftd .ftd-title { margin: 8px 0 -10px; padding-top: 22px; border-top: 1px solid var(--fkd-line); font-size: 20px; line-height: 1.2; color: var(--fkd-ink); }
+.ftd .ftd-areas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; gap: 10px; }
+.ftd .ftd-areas .is-filled { grid-column: 1 / -1; }
+.ftd .ftd-areas .fkd-layer:not(.is-filled) { padding: 10px 12px 12px; gap: 6px; align-content: start; }
+.ftd .ftd-areas .fkd-layer:not(.is-filled) .fkd-drop { padding: 10px; gap: 8px; font-size: 14px; }
+.ftd .ftd-areas .fkd-drop__icon svg { width: 20px; height: 20px; display: block; }
+.ftd .ftd-empty, .ftd .ftd-empty:hover { background: #a6a7ab; color: #111214; }
 
 /* On phones keep the shirt in view while the controls scroll under it */
 @media (max-width: 989px) {
   .ftd .fkd-stage { position: sticky; top: 0; z-index: 4; height: 40vh; min-height: 250px; }
-  .ftd .fkd-steps { position: static; scroll-margin-top: calc(max(40vh, 250px) + 8px); }
   .ftd .fkd-stage__hint { display: none; }
   .ftd .fkd-panel__footer { padding: 8px 18px 10px; gap: 8px; }
   .ftd .fkd-summary { display: flex; justify-content: space-between; align-items: baseline; }
@@ -88,7 +77,6 @@
   color: var(--fkd-ink);
   font-size: 14px;
 }
-.ftd .ftd-qty__size small { display: block; font-size: 12px; font-weight: 400; color: var(--fkd-muted); }
 .ftd .fkd-summary__price s { color: var(--fkd-muted); }
 .ftd .fkd-chip { white-space: nowrap; }
 @media (max-width: 480px) { .ftd .fkd-chip { padding: 6px 9px; font-size: 12px; } }

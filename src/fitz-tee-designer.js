@@ -63,13 +63,6 @@ const FONTS = [
 const FONTS_CSS = 'https://fonts.googleapis.com/css2?' + FONTS.map((f) => 'family=' + f.g).join('&') + '&display=swap';
 const fontById = (id) => FONTS.find((f) => f.id === id) || FONTS[0];
 
-const STEPS = [
-  { id: 'shirt', label: 'Shirt' },
-  { id: 'images', label: 'Images' },
-  { id: 'text', label: 'Text' },
-  { id: 'order', label: 'Order' },
-];
-
 const num = (n) => String(Math.round(n * 10) / 10);
 const sameInk = (a, b) => {
   const p = hexToRgb(a);
@@ -277,7 +270,6 @@ class TeeDesigner {
     this.copy = config.copy || {};
     this.art = new Map(); // area -> { file, img, bg, canvas, key, palette }
     this.textCache = new Map();
-    this.step = 0;
     // On a product without a Print option (a stand-in for previews) show the
     // sizes and prices from the section settings, and don't sell it.
     const pv = config.preview || {};
@@ -547,6 +539,17 @@ class TeeDesigner {
     }, 600);
   }
 
+  forgetQty() {
+    clearTimeout(this.saveT);
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      saved.state.qty = {};
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    } catch (e) {
+      /* nothing was saved */
+    }
+  }
+
   async restore() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
@@ -576,8 +579,8 @@ class TeeDesigner {
     this.state = this.defaultState();
     this.swapNote = '';
     this.showModel(this.style);
-    this.goto(0);
-    this.update();
+    this.change();
+    this.viewer.view(0);
   }
 
   /* ---------- shell ---------- */
@@ -587,7 +590,6 @@ class TeeDesigner {
     this.stage = h('div', { class: 'fkd-stage__canvas' });
     const view = (label, angle) => h('button', { type: 'button', class: 'fkd-chip', onclick: () => this.viewer.view(angle) }, label);
     this.panelBody = h('div', { class: 'fkd-panel__body' });
-    this.stepNav = h('nav', { class: 'fkd-steps', 'aria-label': 'Design steps' });
     this.footer = h('div', { class: 'fkd-panel__footer' });
     this.root.innerHTML = '';
     this.root.append(
@@ -603,28 +605,17 @@ class TeeDesigner {
           c.eyebrow ? h('p', { class: 'fkd-panel__eyebrow', text: c.eyebrow }) : null,
           h('h1', { class: 'fkd-panel__title', text: c.heading || this.cfg.product.title }),
           c.intro ? h('div', { class: 'fkd-panel__intro', html: c.intro }) : null),
-        this.stepNav, this.panelBody, this.footer)
+        this.panelBody, this.footer)
     );
   }
 
   renderPanel() {
-    this.stepNav.replaceChildren(
-      ...STEPS.map((s, i) =>
-        h('button', {
-          type: 'button',
-          class: 'fkd-steps__btn' + (i === this.step ? ' is-active' : '') + (i < this.step ? ' is-done' : ''),
-          'aria-current': i === this.step ? 'step' : false,
-          onclick: () => this.goto(i),
-        },
-        h('span', { class: 'fkd-steps__num', text: String(i + 1) }),
-        h('span', { class: 'fkd-steps__label', text: s.label })))
-    );
     this.warnEl = null;
     this.dims = new Map();
     // keep keyboard focus where it was when a control redraws the panel
     const active = document.activeElement;
     const key = active && this.panelBody.contains(active) ? active.getAttribute('data-k') : null;
-    this.panelBody.replaceChildren(this['panel_' + STEPS[this.step].id]());
+    this.panelBody.replaceChildren(this.panel());
     if (key) {
       const el = this.panelBody.querySelector(`[data-k="${CSS.escape(key)}"]`);
       if (el) el.focus({ preventScroll: true });
@@ -637,31 +628,18 @@ class TeeDesigner {
     this.update();
   }
 
-  goto(i) {
-    this.step = clamp(i, 0, STEPS.length - 1);
-    this.change();
-    if (this.step < 2) this.viewer.view(0);
-    if (window.matchMedia('(max-width: 989px)').matches) this.stepNav.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
   viewArea(id) {
     const a = AREAS[id];
     this.viewer.view(a.side ? (-a.side * Math.PI) / 2 : a.face === 'back' ? Math.PI : 0);
   }
 
   renderFooter() {
-    const last = this.step === STEPS.length - 1;
     this.summaryEl = h('div', { class: 'fkd-summary' });
-    const back = this.step > 0
-      ? h('button', { type: 'button', class: 'fkd-btn fkd-btn--ghost', onclick: () => this.goto(this.step - 1) }, 'Back')
-      : h('button', { type: 'button', class: 'fkd-btn fkd-btn--ghost', onclick: (e) => this.confirmReset(e.currentTarget) }, 'Start over');
-    const next = h('button', {
-      type: 'button',
-      class: 'fkd-btn fkd-btn--primary',
-      onclick: () => (last ? this.addToCart() : this.goto(this.step + 1)),
-    }, last ? this.copy.cta || 'Add to cart' : 'Next: ' + STEPS[this.step + 1].label);
-    this.cartBtn = last ? next : null;
-    this.footer.replaceChildren(this.summaryEl, h('div', { class: 'fkd-panel__nav' }, back, next));
+    this.cartError = h('p', { class: 'fkd-error', role: 'alert' });
+    this.cartBtn = h('button', { type: 'button', class: 'fkd-btn fkd-btn--primary', onclick: () => this.addToCart() });
+    this.footer.replaceChildren(this.cartError, this.summaryEl, h('div', { class: 'fkd-panel__nav' },
+      h('button', { type: 'button', class: 'fkd-btn fkd-btn--ghost', onclick: (e) => this.confirmReset(e.currentTarget) }, 'Start over'),
+      this.cartBtn));
     this.refreshSummary();
   }
 
@@ -749,16 +727,19 @@ class TeeDesigner {
     const each = this.groups.flatMap((g) => g.sizes.map((x) => this.variantOf(x, print))).filter(Boolean).map((v) => v.price);
     const low = each.length ? Math.min(...each) : 0;
     const printed = this.prints().length > 0;
-    const used = this.usedStyles(lines);
-    const what = this.styles.length > 1 ? used.map((s) => s.word).join(' and ') + ' ' : '';
     this.summaryEl.replaceChildren(
-      h('span', { class: 'fkd-summary__line', text: `${this.shirtName()} ${what}T-shirt${used.length > 1 ? 's' : ''}` + (printed ? ` · ${print.toLowerCase()}` : '') }),
+      h('span', { class: 'fkd-summary__line', text: [this.shirtName(), printed && print.toLowerCase(), count && low === Math.max(...each) && `${money(low)} each`].filter(Boolean).join(' · ') }),
       count
         ? h('span', { class: 'fkd-summary__price' },
             off ? h('s', { text: money(total) }) : null, off ? ' ' : null,
             h('strong', { text: money(total * (1 - off / 100)) }), ` for ${count} ${count === 1 ? 'shirt' : 'shirts'}`, off ? ` (${off}% off)` : null)
         : h('span', { class: 'fkd-summary__price' }, printed && low === Math.max(...each) ? '' : 'From ', h('strong', { text: money(low) }), ' per shirt')
     );
+    if (!this.busy) {
+      this.cartBtn.textContent = count ? this.copy.cta || 'Add to cart' : 'Enter quantity';
+      this.cartBtn.classList.toggle('ftd-empty', !count);
+    }
+    if (this.otherEl) this.refreshOther(lines);
   }
 
   /* ---------- controls ---------- */
@@ -827,25 +808,81 @@ class TeeDesigner {
 
   /* ---------- panels ---------- */
 
-  panel_shirt() {
+  // Everything on one page: shirt, quantities, images, text.
+  panel() {
     const st = this.style;
+    this.warnEl = h('p', { class: 'fkd-note ftd-warn', role: 'status' });
+    const title = (text) => h('h2', { class: 'ftd-title', text });
     return h('div', { class: 'fkd-pane' },
       this.styles.length > 1
         ? this.field('Style', this.tiles('Style', this.styles.map((s) => ({ id: s.id, label: s.id })), st.id, (id) => this.setStyle(id), 'ftd-styles'))
         : null,
       this.swatches('Shirt colour', this.shirtColours, this.state.shirt, (c) => { this.state.shirt = c; this.swapNote = ''; this.change(); }, false),
       this.swapNote ? h('p', { class: 'fkd-note ftd-warn', role: 'status', text: this.swapNote }) : null,
-      st.note ? h('p', { class: 'fkd-note', text: st.note }) : null,
-      this.sizeChartLink(st));
-  }
-
-  panel_images() {
-    this.warnEl = h('p', { class: 'fkd-note ftd-warn', role: 'status' });
-    return h('div', { class: 'fkd-pane' },
+      this.sizeGrid(),
+      title('Add your images'),
       h('p', { class: 'fkd-note', text: this.copy.uploadNote || 'Add an image to any of these areas. Left and right are as worn.' }),
       this.copy.qualityNote ? h('p', { class: 'ftd-notice' }, h('strong', { text: 'Use high-resolution images. ' }), this.copy.qualityNote) : null,
       this.warnEl,
-      h('div', { class: 'fkd-layers' }, AREA_IDS.map((id) => this.imageCard(id))));
+      h('div', { class: 'ftd-areas' }, AREA_IDS.map((id) => this.imageCard(id))),
+      title('Add text'),
+      this.textPanel(),
+      this.field('Order notes',
+        h('textarea', { rows: 2, class: 'fkd-textarea', 'aria-label': 'Order notes', placeholder: 'Deadlines, Pantone colours, anything we should know', text: this.state.notes, oninput: (e) => { this.state.notes = e.target.value; this.save(); } })),
+      h('button', { type: 'button', class: 'ftd-link', onclick: () => this.downloadProof() }, 'Download design preview'),
+      st.note ? h('p', { class: 'fkd-note', text: st.note }) : null,
+      this.copy.productionNote ? h('p', { class: 'fkd-note', text: this.copy.productionNote }) : null);
+  }
+
+  // A row of sizes with a quantity box under each, for the style on screen.
+  sizeGrid() {
+    const { style } = this;
+    const { qty } = this.state;
+    const g = this.groups.find((x) => this.styleOf(x) === style);
+    const b = this.cfg.bulk || {};
+    const min = this.cfg.minQty || 1;
+    this.otherEl = h('div', { class: 'ftd-other' });
+    const cell = (s) => {
+      const v = this.variantOf(s);
+      const off = !v || !v.available;
+      if (off) delete qty[s.key];
+      return h('label', { class: 'ftd-size' + (off ? ' is-off' : '') },
+        h('span', { class: 'ftd-size__name', text: s.size }),
+        h('input', {
+          type: 'text', inputmode: 'numeric', autocomplete: 'off', maxlength: 3, disabled: off, value: qty[s.key] || '',
+          'data-k': 'qty' + s.key, 'aria-label': `${g.label} ${s.size} quantity`, placeholder: off ? '–' : '0',
+          onfocus: (e) => e.target.select(),
+          oninput: (e) => {
+            const n = clamp(parseInt(e.target.value.replace(/\D/g, ''), 10) || 0, 0, 500);
+            if (n) qty[s.key] = n;
+            else delete qty[s.key];
+            this.cartError.textContent = '';
+            this.refreshSummary();
+            this.save();
+          },
+          onblur: (e) => (e.target.value = qty[s.key] || ''),
+        }));
+    };
+    return h('div', { class: 'fkd-field' },
+      h('div', { class: 'ftd-qtyhead' }, h('span', { class: 'fkd-field__label', text: 'Quantity per size' }), this.sizeChartLink(style)),
+      h('div', { class: 'ftd-sizes', role: 'group', 'aria-label': 'Quantity per size', style: { gridTemplateColumns: `repeat(${g.sizes.length}, minmax(0, 1fr))` } }, g.sizes.map(cell)),
+      this.otherEl,
+      b.percent ? h('p', { class: 'fkd-note' }, h('strong', { text: `${b.percent}% off ` }), `when you order more than ${b.over} shirts.`) : null,
+      min > 1 ? h('p', { class: 'fkd-note', text: `Minimum order is ${min} shirts.` }) : null);
+  }
+
+  // Quantities entered for the style that isn't on screen.
+  refreshOther(lines) {
+    this.otherEl.replaceChildren(...this.groups.filter((g) => this.styleOf(g) !== this.style).flatMap((g) => {
+      const style = this.styleOf(g);
+      const list = g.sizes.filter((s) => this.state.qty[s.key]);
+      if (!list.length) return [];
+      const sold = lines.some((l) => l.g === g);
+      const what = list.map((s) => `${this.state.qty[s.key]} × ${s.size}`).join(', ');
+      return [h('p', { class: 'fkd-note' + (sold ? '' : ' ftd-warn') },
+        sold ? `Also in this order: ${style.word} ${what}. ` : `${this.shirtName()} isn't available in ${style.word} shirts, so ${what} won't be added. `,
+        h('button', { type: 'button', class: 'fkd-link', text: 'Remove', onclick: () => { for (const s of list) delete this.state.qty[s.key]; this.refreshSummary(); this.save(); } }))];
+    }));
   }
 
   imageCard(id) {
@@ -889,7 +926,7 @@ class TeeDesigner {
 
     const dims = h('p', { class: 'fkd-note' });
     this.dims.set(id, dims);
-    return h('div', { class: 'fkd-layer' }, head, drop, err,
+    return h('div', { class: 'fkd-layer is-filled' }, head, drop, err,
       h('div', { class: 'fkd-layer__grid' },
         this.slider('Size', im, 'size', 4, area.max, 0.5, ' cm'),
         this.slider('Move left / right', im, 'dx', -10, 10, 0.5, ' cm'),
@@ -964,10 +1001,10 @@ class TeeDesigner {
     this.viewArea(area);
   }
 
-  panel_text() {
+  textPanel() {
     const st = this.state;
     return h('div', { class: 'fkd-pane' },
-      st.texts.length ? null : h('p', { class: 'fkd-note', text: 'Add a name, slogan or date anywhere you can print an image. Skip this step if you only need your artwork.' }),
+      st.texts.length ? null : h('p', { class: 'fkd-note', text: 'Optional. Add a name, slogan or date anywhere you can print an image.' }),
       st.texts.length ? h('div', { class: 'fkd-layers' }, st.texts.map((t, i) => this.textCard(t, i))) : null,
       st.texts.length < 8 ? h('button', { type: 'button', class: 'fkd-btn fkd-btn--outline fkd-btn--block', onclick: () => this.addText() }, st.texts.length ? '+ Add more text' : '+ Add text') : null);
   }
@@ -1048,56 +1085,6 @@ class TeeDesigner {
       this.root.appendChild(style.dialog);
     }
     style.dialog.showModal();
-  }
-
-  panel_order() {
-    const st = this.state;
-    const min = this.cfg.minQty || 1;
-    this.cartError = h('p', { class: 'fkd-error', role: 'alert' });
-    const b = this.cfg.bulk || {};
-    const blurry = this.prints().filter((p) => p.kind === 'image' && p.dpi < DPI_LOW);
-    const row = (g, s) => {
-      const { guide } = this.styleOf(g);
-      const v = this.variantOf(s);
-      const off = !v || !v.available;
-      if (off) delete st.qty[s.key];
-      const name = `${g.label} ${s.size}`;
-      const input = h('input', {
-        type: 'text', inputmode: 'numeric', value: st.qty[s.key] || 0, 'aria-label': `${name} quantity`, disabled: off,
-        onfocus: (e) => e.target.select(),
-        oninput: (e) => set(parseInt(e.target.value.replace(/\D/g, ''), 10) || 0, true),
-        onblur: (e) => (e.target.value = st.qty[s.key] || 0),
-      });
-      const set = (n, typing) => {
-        st.qty[s.key] = clamp(n, 0, 500);
-        if (!typing) input.value = st.qty[s.key];
-        box.classList.toggle('is-on', st.qty[s.key] > 0);
-        this.cartError.textContent = '';
-        this.refreshSummary();
-        this.save();
-      };
-      const bump = (d, sign, word) => h('button', { type: 'button', 'aria-label': `${word} ${name}`, disabled: off, onclick: () => set((st.qty[s.key] || 0) + d) }, sign);
-      const box = h('div', { class: 'ftd-qty' + (st.qty[s.key] ? ' is-on' : '') + (off ? ' is-off' : '') },
-        h('span', { class: 'ftd-qty__size' }, s.size, guide[s.size] ? h('small', { text: guide[s.size] }) : null),
-        off ? h('span', { class: 'fkd-note', text: 'Sold out' }) : h('span', { class: 'ftd-qty__ctl' }, bump(-1, '−', 'One fewer'), input, bump(1, '+', 'One more')));
-      return box;
-    };
-    return h('div', { class: 'fkd-pane' },
-      h('p', { class: 'fkd-note', text: 'Every shirt gets the same design. Mix as many sizes as you like.' + (min > 1 ? ` Minimum order is ${min} shirts.` : '') }),
-      b.percent ? h('p', { class: 'ftd-notice' }, h('strong', { text: `${b.percent}% off ` }), `when you order more than ${b.over} shirts, in any mix of ${this.styles.length > 1 ? 'styles and ' : ''}sizes.`) : null,
-      blurry.length ? h('p', { class: 'fkd-note ftd-warn', text: `Low resolution: ${blurry.map((p) => p.area.label.toLowerCase()).join(', ')}. The print will look blurry unless you upload a larger image.` }) : null,
-      this.styles.some((s) => s.sizes.length) ? h('p', { class: 'fkd-note', text: 'Measurements are body width × length, laid flat, and can vary by 2.5 cm.' }) : null,
-      // the style on screen first
-      [...this.groups].sort((a, b) => (this.styleOf(b) === this.style) - (this.styleOf(a) === this.style)).map((g) => {
-        const style = this.styleOf(g);
-        if (!this.inColour(style)) return this.field(g.label, h('p', { class: 'fkd-note', text: `${this.shirtName()} isn't available in ${style.word} shirts. To order both, pick a colour that comes in both styles.` }));
-        return this.field(g.label, this.sizeChartLink(style), h('div', { class: 'ftd-qtys' }, g.sizes.map((s) => row(g, s))));
-      }),
-      this.field('Order notes',
-        h('textarea', { rows: 3, class: 'fkd-textarea', 'aria-label': 'Order notes', placeholder: 'Deadlines, Pantone colours, anything we should know', text: st.notes, oninput: (e) => { st.notes = e.target.value; this.save(); } })),
-      h('button', { type: 'button', class: 'fkd-btn fkd-btn--outline fkd-btn--block', onclick: () => this.downloadProof() }, 'Download design preview (PNG)'),
-      this.copy.productionNote ? h('p', { class: 'fkd-note', text: this.copy.productionNote }) : null,
-      this.cartError);
   }
 
   /* ---------- proof and cart ---------- */
@@ -1237,29 +1224,45 @@ class TeeDesigner {
     const min = this.cfg.minQty || 1;
     const err = this.cartError;
     err.textContent = '';
-    if (!this.prints().length) return void (err.textContent = 'Your shirt is blank. Add an image or some text first.');
-    if (!count) return void (err.textContent = 'Choose how many shirts you need in each size.');
+    const show = (sel) => {
+      const el = this.panelBody.querySelector(sel);
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.focus({ preventScroll: true });
+    };
+    if (!count) {
+      err.textContent = 'Enter how many shirts you need under each size.';
+      return show('.ftd-sizes input:not(:disabled)');
+    }
+    if (!this.prints().length) {
+      err.textContent = 'Your shirt is blank. Add an image or some text first.';
+      return show('.ftd-areas input');
+    }
     if (count < min) return void (err.textContent = `The minimum order is ${min} shirts. You have ${count}.`);
     if (this.demo) return void (err.textContent = 'This is a preview on a stand-in product. Add to cart works once the T-shirt product is on the Online Store.');
     const btn = this.cartBtn;
     const label = btn.textContent;
     const { cartAdd, cartChange, cart } = this.cfg.routes;
     const json = { 'Content-Type': 'application/json', Accept: 'application/json' };
-    btn.disabled = true;
+    this.busy = btn.disabled = true;
     btn.textContent = 'Preparing your design…';
     try {
       this.newId();
-      const props = { 'Design ID': this.designId, ...this.spec() };
-      if (this.state.notes.trim()) props.Notes = this.state.notes.trim();
+      // Customers only see the colour (style and size come from the variant).
+      // A name starting with _ is hidden in the cart and checkout but stays on
+      // the order for production.
+      const { 'Shirt colour': colour, ...spec } = this.spec();
+      const hide = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => ['_' + k, v]));
+      const props = { Colour: colour, ...hide({ 'Design ID': this.designId, ...spec }) };
+      if (this.state.notes.trim()) props._Notes = this.state.notes.trim();
       props._design = JSON.stringify({
         style: this.state.style,
         shirt: this.state.shirt,
         images: Object.fromEntries(AREA_IDS.filter((id) => this.art.has(id)).map((id) => [id, this.state.images[id]])),
         texts: this.state.texts,
       });
-      const files = [['Design proof', new File([await this.proof()], `${this.designId}-proof.png`, { type: 'image/png' })], ...(await this.artworkFiles())];
+      const files = [['Design proof', new File([await this.proof()], `${this.designId}-proof.png`, { type: 'image/png' })], ...(await this.artworkFiles())].map(([k, f]) => ['_' + k, f]);
       btn.textContent = 'Uploading artwork…';
-      const garment = (l) => (this.styleOf(l.g).garment ? { Garment: this.styleOf(l.g).garment } : {});
+      const garment = (l) => (this.styleOf(l.g).garment ? { _Garment: this.styleOf(l.g).garment } : {});
       // the first size carries the files; the others reuse their links
       const fd = new FormData();
       fd.append('id', lines[0].variant.id);
@@ -1285,10 +1288,13 @@ class TeeDesigner {
         }
       }
       btn.textContent = 'Added. Opening cart…';
+      // keep the design for another colour, but not the quantities just added
+      this.state.qty = {};
+      this.forgetQty();
       window.location.href = cart;
     } catch (e) {
       err.textContent = e.message || 'Something went wrong. Please try again.';
-      btn.disabled = false;
+      this.busy = btn.disabled = false;
       btn.textContent = label;
     }
   }

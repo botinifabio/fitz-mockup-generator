@@ -7,7 +7,7 @@ or style under a new name there first, then update the names below.
 """
 import json, pathlib
 root = pathlib.Path(__file__).parent.parent
-JS, CSS = 'fitz-tee-designer-v5.js', 'fitz-tee-designer-live-1.css'  # CSS = fitz-kit-designer.css + fitz-tee-designer.css
+JS, CSS = 'fitz-tee-designer-v6.js', 'fitz-tee-designer-live-2.css'  # CSS = fitz-kit-designer.css + fitz-tee-designer.css
 t = (root / 'theme/sections/fitz-tee-designer.liquid').read_text()
 for a, b in [
     ("{{ 'fitz-kit-designer.css' | asset_url | stylesheet_tag }}\n", ''),

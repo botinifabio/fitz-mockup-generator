@@ -16,16 +16,18 @@ The 3D preview rotates by drag, zooms by scroll or pinch, and jumps to front / s
 
 A second, separate product page for basic printed T-shirts (`/products/custom-printed-t-shirt`, template `tee-designer`). It reuses the shirt from the kit's 3D model.
 
+Everything is on one page, with the running price and Add to cart always in view.
+
 1. **Shirt**: men's or women's, then the colour. Each style has its own colours (`Name #hex` per line), size guide, size chart image, note and garment name in the section settings. The women's 3D shirt is the men's mesh reshaped in code (`womensShape`).
-2. **Images**: left chest, right chest, across the chest, across the back, left sleeve, right sleeve. A notice asks for high-resolution files, and each image gets its own warning when it is too small for its print size. Each image has size and position controls, background removal (with strength, and Auto / Clear all / Keep all for gaps inside the design), and colour: original, one colour, or swapping individual colours found in the image.
-3. **Text**: up to 8 text blocks in any of those areas, 30 Google Fonts, colour, outline, size and position.
-4. **Order**: a quantity per size, with a size guide. "View size chart" here and on the Shirt step opens the chart image (`theme/assets/fitz-tee-size-chart.jpg`, or an image picked in the section settings). Sizes and prices come from the product's variants (options `Fit`, `Size` and `Print`; `Fit` is `Men` or `Women`). One order can mix both styles when the shirt colour comes in both.
+2. **Quantities**: sizes across the top with a quantity box under each, for the style on screen. Quantities for the other style are listed underneath, and one order can mix both when the shirt colour comes in both. "View size chart" opens the chart image (`theme/assets/fitz-tee-size-chart.jpg`, or one picked in the section settings). Sizes and prices come from the product's variants (options `Fit`, `Size` and `Print`; `Fit` is `Men` or `Women`).
+3. **Images**: left chest, right chest, across the chest, across the back, left sleeve, right sleeve. A notice asks for high-resolution files, and each image gets its own warning when it is too small for its print size. Each image has size and position controls, background removal (with strength, and Auto / Clear all / Keep all for gaps inside the design), and colour: original, one colour, or swapping individual colours found in the image.
+4. **Text**: up to 8 text blocks in any of those areas, 30 Google Fonts, colour, outline, size and position.
 
 **Pricing.** The `Print` option has six values: `Front or back`, `Front and back`, and each of those with ` + 1 sleeve` or ` + 2 sleeves`. The designer picks the value that matches the design, so change prices on the variants in Shopify. Any number of front prints counts as one side; a sleeve-only design is charged as `Front or back` plus its sleeves. The quantity discount shown on the page comes from the section settings (`bulk_over`, `bulk_percent`) and must match the automatic discount in Shopify, which does the actual charging.
 
 **Preview mode.** On a product without a `Print` option the page shows sizes and prices from the section settings and refuses add to cart.
 
-Each size becomes one cart line with the `Design ID`, shirt colour, one plain-language line per print area (size in cm, colours, offsets), a design proof, every original upload, and a transparent print-ready PNG for images the customer edited.
+Each size becomes one cart line. Customers see the style, size, print and colour. Everything for production is a line property starting with `_`, which Shopify hides in the cart and checkout and keeps on the order: garment, design ID, one plain-language line per print area (size in cm, colours, offsets), notes, a design proof, every original upload, and a transparent print-ready PNG for images the customer edited.
 
 Background removal works on plain backgrounds (`src/artwork.js`), not on busy photos.
 
