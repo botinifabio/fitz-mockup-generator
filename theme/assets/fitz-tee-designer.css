@@ -132,3 +132,11 @@
   .ftd .ftd-chart__scroll img { width: 660px; max-width: none; }
   .ftd .ftd-chart__hint { display: block; }
 }
+
+.ftd .ftd-styles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* whole chart on screen on computers, whatever its shape */
+@media (min-width: 641px) {
+  .ftd .ftd-chart { width: fit-content; max-width: min(960px, calc(100vw - 24px)); }
+  .ftd .ftd-chart__scroll img { width: auto; max-width: 100%; max-height: calc(100vh - 110px); }
+}
+@media (max-width: 989px) { .ftd .fkd-summary { gap: 14px; } .ftd .fkd-summary__price { flex-shrink: 0; max-width: 52%; text-align: right; } }

@@ -2,7 +2,7 @@
   Fitz T-shirt Designer: 3D printed T-shirt customiser.
   Works on a product template (uses the page's product) or anywhere else
   with a product picked in the section settings.
-  Variants are matched on the options Size and Print (see PRINT_OPTION in
+  Variants are matched on the options Fit, Size and Print (see PRINT_OPTION in
   src/fitz-tee-designer.js for the Print values).
   Needs fitz-kit-designer.css, three.module.min.js and the kit 3D model,
   which it shares with the kit designer.
@@ -47,16 +47,30 @@
         },
         "moneyFormat": {{ shop.money_format | json }},
         "minQty": {{ section.settings.min_qty | json }},
-        "shirtColours": {{ section.settings.shirt_colours | json }},
-        "sizeGuide": {{ section.settings.size_guide | json }},
-        "sizeChart": {% if section.settings.size_chart != blank %}{{ section.settings.size_chart | image_url: width: 1600 | json }}{% else %}{{ 'fitz-tee-size-chart.jpg' | asset_url | json }}{% endif %},
+        "styles": [
+          {
+            "id": "Men",
+            "garment": {{ section.settings.garment | json }},
+            "colours": {{ section.settings.shirt_colours | json }},
+            "guide": {{ section.settings.size_guide | json }},
+            "note": {{ section.settings.shirt_note | json }},
+            "chart": {% if section.settings.size_chart != blank %}{{ section.settings.size_chart | image_url: width: 1600 | json }}{% else %}{{ 'fitz-tee-size-chart.jpg' | asset_url | json }}{% endif %}
+          },
+          {
+            "id": "Women", "women": true,
+            "garment": {{ section.settings.garment_women | json }},
+            "colours": {{ section.settings.shirt_colours_women | json }},
+            "guide": {{ section.settings.size_guide_women | json }},
+            "note": {{ section.settings.shirt_note_women | json }},
+            "chart": {% if section.settings.size_chart_women != blank %}{{ section.settings.size_chart_women | image_url: width: 1600 | json }}{% else %}{{ 'fitz-tee-size-chart-women.jpg' | asset_url | json }}{% endif %}
+          }
+        ],
         "bulk": { "over": {{ section.settings.bulk_over | json }}, "percent": {{ section.settings.bulk_percent | json }} },
         "preview": { "one": {{ section.settings.preview_one | json }}, "both": {{ section.settings.preview_both | json }}, "sleeve": {{ section.settings.preview_sleeve | json }} },
         "copy": {
           "eyebrow": {{ section.settings.eyebrow | json }},
           "heading": {{ section.settings.heading | default: tee_product.title | json }},
           "intro": {{ section.settings.intro | json }},
-          "shirtNote": {{ section.settings.shirt_note | json }},
           "uploadNote": {{ section.settings.upload_note | json }},
           "qualityNote": {{ section.settings.quality_note | json }},
           "productionNote": {{ section.settings.production_note | json }},
@@ -86,7 +100,7 @@
       "type": "product",
       "id": "product",
       "label": "Product",
-      "info": "Leave empty on a product template to use that product. Sizes and prices come from its Size and Print options."
+      "info": "Leave empty on a product template to use that product. Styles, sizes and prices come from its Fit (Men, Women), Size and Print options."
     },
     {
       "type": "header",
@@ -109,12 +123,6 @@
       "id": "intro",
       "label": "Intro",
       "default": "<p>Upload your artwork, add text and see it on the shirt in 3D.</p>"
-    },
-    {
-      "type": "textarea",
-      "id": "shirt_note",
-      "label": "Note under the shirt colours",
-      "default": "AS Colour Block Tubular Tee. Regular fit, 200 GSM, 100% carded cotton (marles contain 15% viscose). Colours on screen are a guide."
     },
     {
       "type": "textarea",
@@ -148,7 +156,13 @@
     },
     {
       "type": "header",
-      "content": "Options"
+      "content": "Men's T-shirt"
+    },
+    {
+      "type": "text",
+      "id": "garment",
+      "label": "Garment name on the order",
+      "default": "AS Colour Block Tubular Tee 5050T"
     },
     {
       "type": "textarea",
@@ -169,6 +183,52 @@
       "id": "size_chart",
       "label": "Size chart image",
       "info": "Leave empty to use the AS Colour 5050T chart."
+    },
+    {
+      "type": "textarea",
+      "id": "shirt_note",
+      "label": "Note under the shirt colours",
+      "default": "AS Colour Block Tubular Tee. Regular fit, 200 GSM, 100% carded cotton (marles contain 15% viscose). Colours on screen are a guide."
+    },
+    {
+      "type": "header",
+      "content": "Women's T-shirt"
+    },
+    {
+      "type": "text",
+      "id": "garment_women",
+      "label": "Garment name on the order",
+      "default": "AS Colour Wo's Maple Tee 4001"
+    },
+    {
+      "type": "textarea",
+      "id": "shirt_colours_women",
+      "label": "Shirt colours",
+      "default": "White #FFFFFF\nNatural #FBF7EE\nButter #F4F0D7\nEcru #E4E0D4\nYellow #E8C045\nMustard #E7AD52\nOrange #E56929\nPale Pink #F6D5C6\nPink #F0D2D4\nBubblegum #EBA3B1\nCharity Pink #D56793\nBerry #8B4354\nCopper #88472D\nClay #875632\nAutumn #BE4228\nFire #D2201C\nRed #BB1016\nCardinal #821822\nBurgundy #512024\nMauve #86727B\nOrchid #E3DDE3\nPurple #603E71\nSeafoam #E6F3F4\nPale Blue #B1C3C7\nMineral #7E958D\nPowder #989FB1\nCarolina Blue #A0BFE2\nHydro #3D81AE\nBright Royal #395793\nCobalt #212B51\nPetrol Blue #404A53\nNavy #1E202C\nMidnight Blue #35374C\nArmy #4E4A36\nForest Green #355138\nPine Green #1D342A\nAtlantic #10535B\nJade #084037\nEucalyptus #938E71\nSage #768D7D\nPistachio #B2B799\nLime #DDE0A7\nSand #B7B09D\nMushroom #B2A795\nCamel #A67A3F\nWalnut #6B5A4A\nChestnut #4E332A\nBone #D1CDCA\nGrey Marle #A4A4A2\nCharcoal #464646\nCoal #323031\nBlack #000000",
+      "info": "One per line: name, then hex code."
+    },
+    {
+      "type": "textarea",
+      "id": "size_guide_women",
+      "label": "Size guide",
+      "default": "XSM: 45.5 × 63.5 cm\nSML: 48 × 64.5 cm\nMED: 50.5 × 65.5 cm\nLRG: 53 × 66.5 cm\nXLG: 55.5 × 67.5 cm\n2XL: 58 × 68.5 cm\n3XL: 60.5 × 69.5 cm",
+      "info": "One per line: size, colon, measurements."
+    },
+    {
+      "type": "image_picker",
+      "id": "size_chart_women",
+      "label": "Size chart image",
+      "info": "Leave empty to use the AS Colour 4001 chart."
+    },
+    {
+      "type": "textarea",
+      "id": "shirt_note_women",
+      "label": "Note under the shirt colours",
+      "default": "AS Colour Wo's Maple Tee. Regular fit, 180 GSM, 100% combed cotton (marles contain 15% viscose). Colours on screen are a guide."
+    },
+    {
+      "type": "header",
+      "content": "Options"
     },
     {
       "type": "range",

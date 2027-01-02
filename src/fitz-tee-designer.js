@@ -148,11 +148,65 @@ function textArt(t) {
 /* 3D shirt                                                            */
 /* ------------------------------------------------------------------ */
 
+const ease = (a, b, v) => {
+  const t = clamp((v - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+const bump = (v, mid, wide) => Math.exp(-(((v - mid) / wide) ** 2));
+
+// Reshapes the men's shirt into a women's one (centimetres): narrower
+// shoulders, a light waist, shorter body and sleeves, room at the bust and a
+// slightly lower neckline. It depends on position only, so seams stay closed.
+function womensShape([x, y, z]) {
+  const side = Math.sign(x);
+  const top = 151;
+  // neckline, front only
+  let ny = y - 1.8 * Math.exp(-(x * x) / 70) * ease(137, 149, y) * ease(-7, 0, z);
+  const front = ease(-4, 5, z);
+  // bust: two broad, merged curves; the fabric then hangs almost straight down
+  const across = Math.max(bump(Math.abs(x), 7, 6.5), 0.86 * bump(x, 0, 7));
+  const drop = y > 130 ? bump(y, 130, 7.5) : 0.35 + 0.65 * bump(y, 130, 11);
+  let nz = -2 + (z + 2) * 0.93 + 2 * front * across * drop * ease(94, 112, y);
+  let nx = x * (0.9 - 0.045 * bump(y, 115, 11) + 0.035 * ease(108, 94, y));
+  ny = ny < top ? top - (top - ny) * 0.89 : ny;
+  // sleeves: shorter and slimmer, pulled in towards the shoulder
+  const w = ease(15.5, 24, Math.abs(x)) * 0.17;
+  nx += (side * 14 - nx) * w;
+  ny += (143 - ny) * w;
+  nz += (-7 - nz) * w;
+  return [nx, ny, nz];
+}
+
+// A copy of the mesh data with every point moved by the shape function.
+function reshape(data, shape) {
+  const meshes = data.meshes.map((m) => {
+    const pos = new Float32Array(m.pos.length);
+    const normal = new Float32Array(m.normal.length);
+    const e = 0.05;
+    for (let i = 0; i < pos.length; i += 3) {
+      const p = [m.pos[i], m.pos[i + 1], m.pos[i + 2]];
+      const q = shape(p);
+      pos.set(q, i);
+      // normals follow the cofactors of the shape's local derivative
+      const [a, b, c] = [0, 1, 2].map((k) => shape(p.map((v, j) => (j === k ? v + e : v))).map((v, j) => v - q[j]));
+      const cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const [A, B, C] = [cross(b, c), cross(c, a), cross(a, b)];
+      const n = [0, 1, 2].map((j) => A[j] * m.normal[i] + B[j] * m.normal[i + 1] + C[j] * m.normal[i + 2]);
+      const len = Math.hypot(...n) || 1;
+      normal.set(n.map((v) => v / len), i);
+    }
+    return { ...m, pos, normal };
+  });
+  return { meshes, islands: data.islands.map((d) => ({ ...d, centroid: shape(d.centroid) })) };
+}
+
 class TeeModel {
-  constructor(viewer, data) {
+  constructor(viewer, data, women) {
     this.viewer = viewer;
     // the kit file also holds shorts and socks: keep the shirt mesh only
-    this.kit = new Kit({ meshes: data.meshes.slice(0, 1), islands: data.islands.filter((i) => i.mesh === 0) });
+    this.across = women ? 0.8 : 1; // chest prints sit closer together on the narrower shirt
+    const shirt = { meshes: data.meshes.slice(0, 1), islands: data.islands.filter((i) => i.mesh === 0) };
+    this.kit = new Kit(women ? reshape(shirt, womensShape) : shirt);
     const m = this.kit.meshes[0];
     this.texture = new THREE.CanvasTexture(m.canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
@@ -174,7 +228,7 @@ class TeeModel {
     const group = new THREE.Group();
     group.scale.setScalar(0.01);
     group.add(new THREE.Mesh(m.geo, mat));
-    viewer.setModel(group);
+    this.group = group;
   }
 
   frameAt(area, dx, dy) {
@@ -185,7 +239,7 @@ class TeeModel {
       return k.frame([area.side * 90, r(c[1] + 3.5 + dy), r(c[2] - area.side * dx)], [-area.side, 0, 0], new Set([area.side > 0 ? 'sleeveL' : 'sleeveR']));
     }
     if (area.face === 'back') return k.frame([r(area.across - dx), r(k.neckBack - area.down + dy), -90], [0, 0, 1], new Set(['back']));
-    return k.frame([r(area.across + dx), r(k.neckFront - area.down + dy), 90], [0, 0, -1], new Set(['front']));
+    return k.frame([r(area.across * this.across + dx), r(k.neckFront - area.down + dy), 90], [0, 0, -1], new Set(['front']));
   }
 
   // prints: [{ area, dx, dy, canvas, w, h }] in centimetres, bottom first
@@ -235,29 +289,72 @@ class TeeDesigner {
     this.art = new Map(); // area -> { file, img, bg, canvas, key, palette }
     this.textCache = new Map();
     this.step = 0;
-    this.shirtColours = (config.shirtColours && config.shirtColours.length ? config.shirtColours : SHIRT_COLOURS).map(([n, c]) => [n, c.toUpperCase()]);
     // On a product without a Print option (a stand-in for previews) show the
     // sizes and prices from the section settings, and don't sell it.
     const pv = config.preview || {};
-    this.demo = this.optionIndex('print') < 0 && !!(pv.sizes || []).length;
+    this.demo = this.optionIndex('print') < 0 && config.styles.some((s) => s.sizes.length);
     if (this.demo) {
       config.product = {
         title: config.product.title,
-        options: ['Size', 'Print'],
-        variants: pv.sizes.flatMap((size) =>
+        options: ['Fit', 'Size', 'Print'],
+        variants: config.styles.flatMap((st) => st.sizes.flatMap((size) =>
           Object.entries(PRINT_OPTION).map(([k, name]) => {
             const [sides, sleeves] = k.split('/').map(Number);
-            return { id: 0, available: true, options: [size, name], price: ((sides > 1 ? pv.both : pv.one) + sleeves * pv.sleeve) * 100 };
-          })),
+            return { id: 0, available: true, options: [st.id, size, name], price: ((sides > 1 ? pv.both : pv.one) + sleeves * pv.sleeve) * 100 };
+          }))),
       };
     }
     this.groups = this.sizeGroups();
+    // the styles on sale; a product without a Fit option has just the first
+    this.styles = config.styles.filter((s) => this.groups.some((g) => g.label === s.id));
+    if (!this.styles.length) this.styles = [config.styles[0]];
+    this.models = {};
     this.state = this.defaultState();
+  }
+
+  get style() {
+    return this.styles.find((s) => s.id === this.state.style) || this.styles[0];
+  }
+
+  get shirtColours() {
+    return this.style.colours;
+  }
+
+  // The style a size group belongs to.
+  styleOf(g) {
+    return this.styles.find((s) => s.id === g.label) || this.styles[0];
+  }
+
+  // Whether the chosen shirt colour is made in a style.
+  inColour(style) {
+    const name = this.shirtName();
+    return style.colours.some(([n]) => n === name);
+  }
+
+  // Put a style's 3D shirt on the stage.
+  showModel(style) {
+    this.model = this.models[style.id] || (this.models[style.id] = new TeeModel(this.viewer, this.kitData, style.women));
+    this.viewer.setModel(this.model.group);
+  }
+
+  setStyle(id) {
+    if (id === this.style.id) return;
+    const was = this.shirtName();
+    const rgb = hexToRgb(this.state.shirt);
+    this.state.style = id;
+    const same = this.shirtColours.find(([n]) => n === was);
+    const far = ([, c]) => Math.hypot(...hexToRgb(c).map((v, i) => v - rgb[i]));
+    const pick = same || [...this.shirtColours].sort((a, b) => far(a) - far(b))[0];
+    this.state.shirt = pick[1];
+    this.swapNote = same ? '' : `${was} doesn't come in this style, so we picked ${pick[0]}.`;
+    this.showModel(this.style);
+    this.change();
   }
 
   defaultState() {
     return {
-      shirt: this.shirtColours[0][1],
+      style: this.styles[0].id,
+      shirt: this.styles[0].colours[0][1],
       images: Object.fromEntries(AREA_IDS.map((id) => [id, this.defaultImage(id)])),
       texts: [],
       qty: {},
@@ -281,9 +378,9 @@ class TeeDesigner {
     const backLight = new THREE.DirectionalLight(0xffffff, 1.1);
     backLight.position.set(1, 1.2, -3);
     this.viewer.scene.add(backLight);
-    const data = await loadKitData(new URL(this.root.dataset.modelUrl, document.baseURI).href);
-    this.model = new TeeModel(this.viewer, data);
+    this.kitData = await loadKitData(new URL(this.root.dataset.modelUrl, document.baseURI).href);
     await this.restore();
+    this.showModel(this.style);
     this.renderPanel();
     this.update();
     this.root.classList.add('is-ready');
@@ -461,7 +558,9 @@ class TeeDesigner {
       if (!saved || !saved.state) return;
       const def = this.defaultState();
       const s = { ...def, ...saved.state };
-      if (!this.shirtColours.some(([, c]) => c === s.shirt)) s.shirt = def.shirt;
+      const style = this.styles.find((x) => x.id === s.style) || this.styles[0];
+      s.style = style.id;
+      if (!style.colours.some(([, c]) => c === s.shirt)) s.shirt = style.colours[0][1];
       s.images = Object.fromEntries(AREA_IDS.map((id) => [id, { ...def.images[id], ...(saved.state.images || {})[id] }]));
       s.texts = (s.texts || []).filter((t) => AREAS[t.area]);
       const ids = new Set(this.groups.flatMap((g) => g.sizes.map((x) => x.key)));
@@ -480,6 +579,8 @@ class TeeDesigner {
     this.art.clear();
     this.textCache.clear();
     this.state = this.defaultState();
+    this.swapNote = '';
+    this.showModel(this.style);
     this.goto(0);
     this.update();
   }
@@ -634,7 +735,13 @@ class TeeDesigner {
 
   lines() {
     const print = this.printOption();
-    return this.groups.flatMap((g) => g.sizes.map((s) => ({ g, s, variant: this.variantOf(s, print), qty: this.state.qty[s.key] || 0 }))).filter((l) => l.qty > 0 && l.variant);
+    return this.groups.filter((g) => this.inColour(this.styleOf(g))).flatMap((g) => g.sizes.map((s) => ({ g, s, variant: this.variantOf(s, print), qty: this.state.qty[s.key] || 0 }))).filter((l) => l.qty > 0 && l.variant);
+  }
+
+  // Styles being ordered, or the one on screen while no size is chosen.
+  usedStyles(lines = this.lines()) {
+    const used = this.styles.filter((s) => lines.some((l) => this.styleOf(l.g) === s));
+    return used.length ? used : [this.style];
   }
 
   refreshSummary() {
@@ -647,8 +754,10 @@ class TeeDesigner {
     const each = this.groups.flatMap((g) => g.sizes.map((x) => this.variantOf(x, print))).filter(Boolean).map((v) => v.price);
     const low = each.length ? Math.min(...each) : 0;
     const printed = this.prints().length > 0;
+    const used = this.usedStyles(lines);
+    const what = this.styles.length > 1 ? used.map((s) => s.word).join(' and ') + ' ' : '';
     this.summaryEl.replaceChildren(
-      h('span', { class: 'fkd-summary__line', text: `${this.shirtName()} T-shirt` + (printed ? ` · ${print.toLowerCase()}` : '') }),
+      h('span', { class: 'fkd-summary__line', text: `${this.shirtName()} ${what}T-shirt${used.length > 1 ? 's' : ''}` + (printed ? ` · ${print.toLowerCase()}` : '') }),
       count
         ? h('span', { class: 'fkd-summary__price' },
             off ? h('s', { text: money(total) }) : null, off ? ' ' : null,
@@ -724,10 +833,15 @@ class TeeDesigner {
   /* ---------- panels ---------- */
 
   panel_shirt() {
+    const st = this.style;
     return h('div', { class: 'fkd-pane' },
-      this.swatches('Shirt colour', this.shirtColours, this.state.shirt, (c) => { this.state.shirt = c; this.change(); }, false),
-      this.copy.shirtNote ? h('p', { class: 'fkd-note', text: this.copy.shirtNote }) : null,
-      this.sizeChartLink());
+      this.styles.length > 1
+        ? this.field('Style', this.tiles('Style', this.styles.map((s) => ({ id: s.id, label: s.id })), st.id, (id) => this.setStyle(id), 'ftd-styles'))
+        : null,
+      this.swatches('Shirt colour', this.shirtColours, this.state.shirt, (c) => { this.state.shirt = c; this.swapNote = ''; this.change(); }, false),
+      this.swapNote ? h('p', { class: 'fkd-note ftd-warn', role: 'status', text: this.swapNote }) : null,
+      st.note ? h('p', { class: 'fkd-note', text: st.note }) : null,
+      this.sizeChartLink(st));
   }
 
   panel_images() {
@@ -914,35 +1028,41 @@ class TeeDesigner {
     if (el) el.scrollTop = y;
   }
 
-  sizeChartLink() {
-    if (!this.cfg.sizeChart) return null;
-    return h('button', { type: 'button', class: 'ftd-link', 'aria-haspopup': 'dialog', onclick: () => this.openSizeChart() }, 'View size chart');
+  // "men's ", when there is more than one style to tell apart
+  styleWord(style) {
+    return this.styles.length > 1 ? style.word + ' ' : '';
   }
 
-  openSizeChart() {
-    if (!this.sizeChart) {
-      const close = () => this.sizeChart.close();
-      const guide = Object.entries(this.cfg.sizeGuide || {}).map(([s, m]) => `${s} ${m}`).join(', ');
-      this.sizeChart = h('dialog', { class: 'ftd-chart', 'aria-label': 'Size chart', onclick: (e) => e.target === this.sizeChart && close() },
+  sizeChartLink(style) {
+    if (!style.chart) return null;
+    return h('button', { type: 'button', class: 'ftd-link', 'aria-haspopup': 'dialog', onclick: () => this.openSizeChart(style) }, `View ${this.styleWord(style)}size chart`);
+  }
+
+  openSizeChart(style) {
+    if (!style.dialog) {
+      const close = () => style.dialog.close();
+      const guide = Object.entries(style.guide).map(([s, m]) => `${s} ${m}`).join(', ');
+      const title = `${this.styleWord(style)}size chart`.replace(/^./, (c) => c.toUpperCase());
+      style.dialog = h('dialog', { class: 'ftd-chart', 'aria-label': title, onclick: (e) => e.target === style.dialog && close() },
         h('div', { class: 'ftd-chart__head' },
-          h('strong', { text: 'Size chart' }),
+          h('strong', { text: title }),
           h('button', { type: 'button', class: 'ftd-chart__close', 'aria-label': 'Close size chart', onclick: close }, '×')),
         h('div', { class: 'ftd-chart__scroll', tabindex: 0, role: 'group', 'aria-label': 'Size chart image' },
-          h('img', { src: this.cfg.sizeChart, alt: `Size chart, body width × length. ${guide}` })),
+          h('img', { src: style.chart, alt: `Size chart, body width × length. ${guide}` })),
         h('p', { class: 'fkd-note ftd-chart__hint', text: 'Swipe sideways to see every size.' }));
-      this.root.appendChild(this.sizeChart);
+      this.root.appendChild(style.dialog);
     }
-    this.sizeChart.showModal();
+    style.dialog.showModal();
   }
 
   panel_order() {
     const st = this.state;
     const min = this.cfg.minQty || 1;
     this.cartError = h('p', { class: 'fkd-error', role: 'alert' });
-    const guide = this.cfg.sizeGuide || {};
     const b = this.cfg.bulk || {};
     const blurry = this.prints().filter((p) => p.kind === 'image' && p.dpi < DPI_LOW);
     const row = (g, s) => {
+      const { guide } = this.styleOf(g);
       const v = this.variantOf(s);
       const off = !v || !v.available;
       if (off) delete st.qty[s.key];
@@ -969,12 +1089,15 @@ class TeeDesigner {
     };
     return h('div', { class: 'fkd-pane' },
       h('p', { class: 'fkd-note', text: 'Every shirt gets the same design. Mix as many sizes as you like.' + (min > 1 ? ` Minimum order is ${min} shirts.` : '') }),
-      b.percent ? h('p', { class: 'ftd-notice' }, h('strong', { text: `${b.percent}% off ` }), `when you order more than ${b.over} shirts, in any mix of sizes.`) : null,
+      b.percent ? h('p', { class: 'ftd-notice' }, h('strong', { text: `${b.percent}% off ` }), `when you order more than ${b.over} shirts, in any mix of ${this.styles.length > 1 ? 'styles and ' : ''}sizes.`) : null,
       blurry.length ? h('p', { class: 'fkd-note ftd-warn', text: `Low resolution: ${blurry.map((p) => p.area.label.toLowerCase()).join(', ')}. The print will look blurry unless you upload a larger image.` }) : null,
-      Object.keys(guide).length ? h('p', { class: 'fkd-note', text: 'Measurements are body width × length, laid flat, and can vary by 2.5 cm.' }) : null,
-      this.sizeChartLink(),
-      this.groups.map((g) =>
-        this.field(g.label, h('div', { class: 'ftd-qtys' }, g.sizes.map((s) => row(g, s))))),
+      this.styles.some((s) => s.sizes.length) ? h('p', { class: 'fkd-note', text: 'Measurements are body width × length, laid flat, and can vary by 2.5 cm.' }) : null,
+      // the style on screen first
+      [...this.groups].sort((a, b) => (this.styleOf(b) === this.style) - (this.styleOf(a) === this.style)).map((g) => {
+        const style = this.styleOf(g);
+        if (!this.inColour(style)) return this.field(g.label, h('p', { class: 'fkd-note', text: `${this.shirtName()} isn't available in ${style.word} shirts. To order both, pick a colour that comes in both styles.` }));
+        return this.field(g.label, this.sizeChartLink(style), h('div', { class: 'ftd-qtys' }, g.sizes.map((s) => row(g, s))));
+      }),
       this.field('Order notes',
         h('textarea', { rows: 3, class: 'fkd-textarea', 'aria-label': 'Order notes', placeholder: 'Deadlines, Pantone colours, anything we should know', text: st.notes, oninput: (e) => { st.notes = e.target.value; this.save(); } })),
       h('button', { type: 'button', class: 'fkd-btn fkd-btn--outline fkd-btn--block', onclick: () => this.downloadProof() }, 'Download design preview (PNG)'),
@@ -1027,17 +1150,29 @@ class TeeDesigner {
     m.font = font;
     const rows = spec.map(([k, v]) => [k, wrap(m, v, W - 400)]);
     const faces = new Set(this.prints().map((p) => p.area.face));
-    const views = [['FRONT', 0], ['BACK', Math.PI]];
-    if (faces.has('sleeve-left')) views.push(['LEFT SLEEVE', -Math.PI / 2]);
-    if (faces.has('sleeve-right')) views.push(['RIGHT SLEEVE', Math.PI / 2]);
+    const angles = [['FRONT', 0], ['BACK', Math.PI]];
+    if (faces.has('sleeve-left')) angles.push(['LEFT SLEEVE', -Math.PI / 2]);
+    if (faces.has('sleeve-right')) angles.push(['RIGHT SLEEVE', Math.PI / 2]);
+    // every style in the order, each starting on its own row
+    const views = this.usedStyles().flatMap((style) => {
+      const list = angles.map(([name, angle]) => ({ style, angle, name: this.styles.length > 1 ? `${style.id.toUpperCase()} · ${name}` : name }));
+      return list.length % 2 ? [...list, null] : list;
+    });
     const top = 110 + Math.ceil(views.length / 2) * 1100 + 20;
     const H = top + rows.reduce((n, [, l]) => n + l.length * 32 + 12, 0) + 30;
     const sheet = makeCanvas(W, H);
     const ctx = sheet.getContext('2d');
     ctx.fillStyle = '#F4F4F2';
     ctx.fillRect(0, 0, W, H);
-    this.paint();
-    views.forEach(([name, angle], i) => {
+    let shown = null;
+    views.forEach((v, i) => {
+      if (!v) return;
+      const { style, angle, name } = v;
+      if (style !== shown) {
+        this.showModel(style);
+        this.paint();
+        shown = style;
+      }
       const x = i % 2 ? 1020 : 60;
       const y = 110 + Math.floor(i / 2) * 1100;
       ctx.fillStyle = '#C9CCD1'; // mid grey, so white and black shirts both show
@@ -1047,6 +1182,10 @@ class TeeDesigner {
       ctx.font = '600 24px system-ui, sans-serif';
       ctx.fillText(name, x + 24, y + 40);
     });
+    if (shown !== this.style) {
+      this.showModel(this.style);
+      this.paint();
+    }
     ctx.font = '700 44px system-ui, sans-serif';
     ctx.fillText(this.copy.proofTitle || 'Custom T-shirt · design proof', 60, 74);
     ctx.font = '600 24px system-ui, sans-serif';
@@ -1118,17 +1257,19 @@ class TeeDesigner {
       const props = { 'Design ID': this.designId, ...this.spec() };
       if (this.state.notes.trim()) props.Notes = this.state.notes.trim();
       props._design = JSON.stringify({
+        style: this.state.style,
         shirt: this.state.shirt,
         images: Object.fromEntries(AREA_IDS.filter((id) => this.art.has(id)).map((id) => [id, this.state.images[id]])),
         texts: this.state.texts,
       });
       const files = [['Design proof', new File([await this.proof()], `${this.designId}-proof.png`, { type: 'image/png' })], ...(await this.artworkFiles())];
       btn.textContent = 'Uploading artwork…';
+      const garment = (l) => (this.styleOf(l.g).garment ? { Garment: this.styleOf(l.g).garment } : {});
       // the first size carries the files; the others reuse their links
       const fd = new FormData();
       fd.append('id', lines[0].variant.id);
       fd.append('quantity', lines[0].qty);
-      for (const [k, v] of [...Object.entries(props), ...files]) fd.append(`properties[${k}]`, v);
+      for (const [k, v] of [...Object.entries({ ...garment(lines[0]), ...props }), ...files]) fd.append(`properties[${k}]`, v);
       const res = await fetch(cartAdd + '.js', { method: 'POST', body: fd, headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
       const first = await res.json();
       if (!res.ok) throw new Error(first.description || first.message || 'Could not add to cart.');
@@ -1139,7 +1280,7 @@ class TeeDesigner {
         const res2 = await fetch(cartAdd + '.js', {
           method: 'POST',
           headers: json,
-          body: JSON.stringify({ items: lines.slice(1).map((l) => ({ id: l.variant.id, quantity: l.qty, properties: shared })) }),
+          body: JSON.stringify({ items: lines.slice(1).map((l) => ({ id: l.variant.id, quantity: l.qty, properties: { ...garment(l), ...shared } })) }),
         });
         if (!res2.ok) {
           const j = await res2.json().catch(() => ({}));
@@ -1168,7 +1309,7 @@ function parseColours(text) {
     .split('\n')
     .map((l) => l.trim().match(/^(.+?)[\s,:]+(#[0-9a-f]{6})$/i))
     .filter(Boolean)
-    .map((m) => [m[1], m[2]]);
+    .map((m) => [m[1], m[2].toUpperCase()]);
 }
 
 function boot(root) {
@@ -1176,9 +1317,11 @@ function boot(root) {
   if (!cfgEl || root.dataset.booted) return;
   root.dataset.booted = '1';
   const cfg = JSON.parse(cfgEl.textContent);
-  cfg.shirtColours = parseColours(cfg.shirtColours);
-  cfg.sizeGuide = Object.fromEntries(String(cfg.sizeGuide || '').split('\n').map((l) => l.split(':').map((x) => x.trim())).filter((x) => x[0] && x[1]));
-  if (cfg.preview) cfg.preview.sizes = Object.keys(cfg.sizeGuide);
+  cfg.styles = cfg.styles.map((s) => {
+    const colours = parseColours(s.colours);
+    const guide = Object.fromEntries(String(s.guide || '').split('\n').map((l) => l.split(':').map((x) => x.trim())).filter((x) => x[0] && x[1]));
+    return { ...s, colours: colours.length ? colours : SHIRT_COLOURS, guide, sizes: Object.keys(guide), word: s.id.toLowerCase() + "'s" };
+  });
   const app = new TeeDesigner(root, cfg);
   root.__ftd = app;
   app.init().catch((e) => {
