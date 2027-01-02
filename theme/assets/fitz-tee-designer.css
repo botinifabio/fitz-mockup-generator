@@ -1,0 +1,80 @@
+/* Fitz T-shirt Designer: additions to fitz-kit-designer.css */
+.ftd .ftd-area { flex: 1; font-size: 15px; color: var(--fkd-ink); }
+.ftd .fkd-layer__head { min-height: 36px; }
+.ftd .ftd-warn { color: #8a4b00; font-weight: 600; }
+.ftd .ftd-warn:empty { display: none; }
+.ftd .ftd-sub { display: grid; gap: 12px; padding-left: 14px; border-left: 2px solid var(--fkd-line); }
+.ftd .ftd-modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ftd .ftd-modes .fkd-tile { padding: 10px 4px; }
+.ftd .ftd-fonts { max-height: 232px; overflow-y: auto; padding: 3px; margin: -3px; overscroll-behavior: contain; }
+.ftd .ftd-fonts .fkd-tile__sample { font-size: 24px; line-height: 1.25; }
+.ftd .ftd-text { min-height: 64px; font-size: 16px; }
+
+.ftd .ftd-palette { display: flex; flex-wrap: wrap; gap: 8px; }
+.ftd .ftd-pair {
+  display: flex;
+  padding: 3px;
+  border: 1.5px solid var(--fkd-line);
+  border-radius: 8px;
+  background: var(--fkd-paper);
+  cursor: pointer;
+}
+.ftd .ftd-pair span { width: 32px; height: 32px; border: 1px solid rgba(0, 0, 0, 0.15); }
+.ftd .ftd-pair span:first-child { border-radius: 5px 0 0 5px; }
+.ftd .ftd-pair span:last-child { border-radius: 0 5px 5px 0; }
+.ftd .ftd-pair span:only-child { border-radius: 5px; }
+.ftd .ftd-pair.is-active { border-color: var(--fkd-ink); box-shadow: inset 0 0 0 1px var(--fkd-ink); }
+.ftd .ftd-pair:focus-visible { outline: 2px solid var(--fkd-accent); outline-offset: 2px; }
+
+.ftd .ftd-qtys { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.ftd .ftd-qty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 50px;
+  padding: 4px 4px 4px 14px;
+  border: 1.5px solid var(--fkd-line);
+  border-radius: var(--fkd-radius);
+}
+.ftd .ftd-qty.is-on { border-color: var(--fkd-ink); }
+.ftd .ftd-qty.is-off { padding-right: 14px; background: var(--fkd-soft); }
+.ftd .ftd-qty__size { font-weight: 700; }
+.ftd .ftd-qty__ctl { display: flex; align-items: center; }
+.ftd .ftd-qty button {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--fkd-ink);
+  font: inherit;
+  font-size: 20px;
+  cursor: pointer;
+}
+.ftd .ftd-qty button:hover { background: var(--fkd-soft); }
+.ftd .ftd-qty button:focus-visible { outline: 2px solid var(--fkd-ink); }
+.ftd .ftd-qty input {
+  width: 44px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--fkd-ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+}
+@media (max-width: 480px) {
+  .ftd .ftd-qtys { grid-template-columns: 1fr; }
+}
+
+/* On phones keep the shirt in view while the controls scroll under it */
+@media (max-width: 989px) {
+  .ftd .fkd-stage { position: sticky; top: 0; z-index: 4; height: 40vh; min-height: 250px; }
+  .ftd .fkd-steps { position: static; scroll-margin-top: calc(max(40vh, 250px) + 8px); }
+  .ftd .fkd-stage__hint { display: none; }
+  .ftd .fkd-panel__footer { padding: 8px 18px 10px; gap: 8px; }
+  .ftd .fkd-summary { display: flex; justify-content: space-between; align-items: baseline; }
+}

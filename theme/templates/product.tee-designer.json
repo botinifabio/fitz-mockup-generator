@@ -1,0 +1,25 @@
+{
+  "sections": {
+    "designer": {
+      "type": "fitz-tee-designer",
+      "settings": {
+        "eyebrow": "Fitz Custom Print",
+        "heading": "Design your T-shirt",
+        "intro": "<p>Upload your artwork, add text and see it on the shirt in 3D.</p>",
+        "shirt_note": "Regular-fit short-sleeve T-shirt with a round neck. You choose sizes in the last step.",
+        "upload_note": "Add an image to any of these areas. Left and right are as worn. Large PNG or SVG files print best.",
+        "production_note": "Print sizes are shown on an adult shirt and scaled down for kids. Our team checks every design before printing.",
+        "cta": "Add to cart",
+        "proof_title": "FITZ custom T-shirt · design proof",
+        "shirt_colours": "White #FFFFFF\nBlack #16171A\nNavy #14204A\nGrey marle #B9BCC1\nCharcoal #3A3D43\nRed #C8172B\nRoyal #1F49B6\nBottle green #154A32\nGold #F2B705\nSand #D8CBB3",
+        "min_qty": 1,
+        "accent_color": "#FFD100",
+        "accent_text_color": "#111214",
+        "stage_color": "#5B616A"
+      }
+    }
+  },
+  "order": [
+    "designer"
+  ]
+}

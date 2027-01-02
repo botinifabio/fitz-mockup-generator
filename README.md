@@ -12,7 +12,20 @@ A 3D kit designer for the FITZ Shopify store. Customers design their own team un
 
 The 3D preview rotates by drag, zooms by scroll or pinch, and jumps to front / side / back views. The design is saved in the browser so customers don't lose work.
 
-## What the store receives
+## T-shirt designer
+
+A second, separate product page for basic printed T-shirts (`/products/custom-printed-t-shirt`, template `tee-designer`). It reuses the shirt from the kit's 3D model.
+
+1. **Shirt**: colour, from a list in the section settings (`Name #hex` per line).
+2. **Images**: left chest, right chest, across the chest, across the back. Each image has size and position controls, background removal (with strength, and Auto / Clear all / Keep all for gaps inside the design), and colour: original, one colour, or swapping individual colours found in the image.
+3. **Text**: up to 8 text blocks in any of those areas, 30 Google Fonts, colour, outline, size and position.
+4. **Order**: a quantity per size. Sizes and prices come from the product's variants (options `Fit` and `Size`; add a `Colour` option whose values match the shirt colour names to track stock per colour).
+
+Each size becomes one cart line with the `Design ID`, shirt colour, one plain-language line per print area (size in cm, colours, offsets), a design proof, every original upload, and a transparent print-ready PNG for images the customer edited.
+
+Background removal works on plain backgrounds (`src/artwork.js`), not on busy photos.
+
+## What the store receives (team kit)
 
 Each player becomes a cart line on the **Custom Team Kit** product with line item properties:
 `Design ID`, `Style`, `Colours`, `Lettering`, `Graphics`, `Size`, `Player name`, `Player number`, `Notes`,
@@ -24,6 +37,11 @@ A hidden `_design` property holds the full design as JSON.
 | Path | What it is |
 | --- | --- |
 | `src/fitz-kit-designer.js` | Source of the designer (3D model, texture painter, UI, cart). |
+| `src/kit-entry.js` | Starts the kit designer on the page. |
+| `src/fitz-tee-designer.js` | Source of the T-shirt designer. Imports the 3D code from the kit designer. |
+| `src/artwork.js` | Background removal and recolouring. |
+| `theme/assets/fitz-tee-designer.js`, `.css` | Build and extra styles of the T-shirt designer (it also loads `fitz-kit-designer.css`). |
+| `theme/sections/fitz-tee-designer.liquid`, `theme/templates/product.tee-designer.json` | T-shirt designer section and product template. |
 | `theme/assets/fitz-kit-designer.js` | Minified build of the source (`npm run build`). |
 | `theme/assets/fitz-kit-designer.css` | Styles. |
 | `theme/sections/fitz-kit-designer.liquid` | Theme section with merchant settings (copy, colours, options, minimum order). |
@@ -31,7 +49,7 @@ A hidden `_design` property holds the full design as JSON.
 | `theme/assets/fitz-kit-logo.png` | FITZ logo placed on every design (white, recoloured in the browser). |
 | `demo/fitz-kit-model.bin` | The 3D kit in the designer's compact format (FKD1). Upload it to Shopify **Settings > Files**; the section loads it with `file_url`. |
 | `tools/build_kit.py` | Rebuilds the `.bin` from the model's OBJ: `python3 tools/build_kit.py kit.obj fitz-kit-model.bin`. Splits the UV islands into panels (front, back, sleeves, cuffs, collar, shorts, socks). |
-| `demo/index.html` | Local demo page (run `npm run demo`, open http://localhost:8765/demo/). |
+| `demo/index.html` | Local demo page (run `npm run demo`, open http://localhost:8765/demo/). The T-shirt designer is at /demo/tee.html. |
 
 Three.js r170 (`three.module.min.js`) is uploaded to the theme's assets.
 

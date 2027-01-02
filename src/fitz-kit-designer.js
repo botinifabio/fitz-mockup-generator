@@ -10,6 +10,12 @@
 
 let THREE = null;
 
+// Shared with the other designers, which import the 3D code from this file.
+async function loadThree(url) {
+  if (!THREE) THREE = await import(new URL(url, document.baseURI).href);
+  return THREE;
+}
+
 const TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -1914,8 +1920,7 @@ class KitDesigner {
     if (!document.querySelector('link[data-fkd-fonts]')) {
       document.head.appendChild(h('link', { rel: 'stylesheet', href: FONTS_CSS, 'data-fkd-fonts': '' }));
     }
-    const url = this.root.dataset.threeUrl;
-    THREE = await import(new URL(url, document.baseURI).href);
+    await loadThree(this.root.dataset.threeUrl);
     this.renderShell();
     this.viewer = new Viewer(this.stage);
     const brandUrl = this.root.dataset.brandLogo;
@@ -3093,33 +3098,7 @@ class KitDesigner {
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Boot                                                                */
-/* ------------------------------------------------------------------ */
-
-function boot(root) {
-  if (root.dataset.fkdBooted) return;
-  root.dataset.fkdBooted = '1';
-  const cfgEl = root.querySelector('script[type="application/json"]');
-  const cfg = cfgEl ? JSON.parse(cfgEl.textContent) : {};
-  const app = new KitDesigner(root, cfg);
-  root.__fkd = app;
-  app.init().catch((e) => {
-    console.error('[Fitz kit designer]', e);
-    root.classList.add('is-error');
-    const msg = document.createElement('p');
-    msg.className = 'fkd-fatal';
-    msg.textContent = 'The 3D designer could not start in this browser. Please try a recent version of Chrome, Safari, Edge or Firefox.';
-    root.appendChild(msg);
-  });
-}
-
-function bootAll() {
-  document.querySelectorAll('[data-fitz-kit-designer]').forEach(boot);
-}
-
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootAll);
-else bootAll();
-document.addEventListener('shopify:section:load', bootAll);
-
+// The page boots from src/kit-entry.js, so importing this file has no side effects.
 export { KitDesigner, ZONES, PATTERNS, SHORTS_PATTERNS, SOCK_PATTERNS, SPORTS };
+export { THREE, loadThree, Kit, Viewer, loadKitData, drawDecal, layerSize, fabricNormalMap };
+export { FONTS, ICONS, makeCanvas, luminance, loadImage, fileToDataURL, dataURLToFile, formatMoney, h, clamp, uid };
